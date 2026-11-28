@@ -15985,6 +15985,22 @@ await syncGameState();
             mapAreaObserver.observe(els.mapArea);
         }
 
+        // [修復 2026-11-29] 參考小白X（LittleWhiteBox）：監看根元素大小，字型載入完成時也回報。
+        // 目的：內容變高但沒有任何地方手動呼叫 requestParentResize() 時，iframe 也會跟著變。
+        // 只監看 .rpg-v7-root 一個元素；requestParentResize 有 rAF 合併，高度去重在 _doResizeReport。
+        if (typeof ResizeObserver === 'function') {
+            const __rpgRootResizeObserver = new ResizeObserver(() => requestParentResize());
+            __rpgRootResizeObserver.observe(root);
+            _rpgLifetime.signal.addEventListener('abort', () => __rpgRootResizeObserver.disconnect(), { once: true });
+        }
+        if (document.fonts) {
+            try {
+                document.fonts.ready.then(() => { if (!_rpgLifetime.signal.aborted) requestParentResize(); }).catch(() => {});
+                document.fonts.addEventListener('loadingdone', requestParentResize, { signal: _rpgLifetime.signal });
+                document.fonts.addEventListener('loadingerror', requestParentResize, { signal: _rpgLifetime.signal });
+            } catch (e) { /* 舊瀏覽器沒有 FontFaceSet 事件：略過 */ }
+        }
+
         // ==========================================
         // === [更新] Status 狀態界面事件綁定 ===
         // ==========================================
