@@ -6998,6 +6998,16 @@ function _measureTrueHeight() {
 // 1. rAF 合併：同一幀內多次 requestParentResize 只量測一次
 // 2. 高度去重：量測結果與 iframe 目前的實際高度（window.innerHeight）相差 <= 4px 就不 postMessage。
 //    不和「上次回報的值」比較：渲染腳本也可能寫入高度，只記自己回報的值會在外層改過高度後漏掉回報。
+// [修復 2026-11-29] 渲染腳本重跑後（換角色卡再回來），酒館頁上的 RPG_MVU_RESIZE 監聽器會失效，iframe 停在 720px、下半部被切掉。
+// iframe 是渲染腳本建立的 .rpg-mvu-helper-frame 時，主檔自己設定高度；訊息照送（監聽器正常時會設成同一個值）。
+function _applyOwnFrameHeight(height) {
+    try {
+        const fe = window.frameElement;
+        if (!fe || !fe.classList || !fe.classList.contains('rpg-mvu-helper-frame')) return;
+        const px = Math.ceil(height) + 'px';
+        if (fe.style.height !== px) fe.style.height = px;
+    } catch (e) { /* 拿不到 frameElement（不同來源）：只靠訊息 */ }
+}
 function _doResizeReport() {
     try {
         // iframe 被隱藏時（例如編輯樓層）沒有排版，根元素高度是 0；這時不回報，重新顯示後再量
@@ -7006,6 +7016,7 @@ function _doResizeReport() {
         const height = _measureTrueHeight();
         // [修復 2026-11-17] 變高一律回報（原本相差 4px 內不回報，iframe 會切到卡片底部）；只有變矮 4px 以內才跳過
         if (height <= window.innerHeight && window.innerHeight - height <= 4) return;
+        _applyOwnFrameHeight(height);
         window.parent?.postMessage({
             type: 'RPG_MVU_RESIZE',
             height,
