@@ -476,6 +476,22 @@ html:not(.rpg-classic) .rpg-v7-root :is(.party-toggle, .music-toggle):hover {
 html:not(.rpg-classic) .rpg-v7-root :is(.party-toggle, .music-toggle):hover::before {
     opacity: 1;
 }
+/* [換裝 1130] 換裝鈕（地圖：換裝鈕在上、收縮鈕在下；隊伍頁：立繪右下角） */
+.rpg-v7-root .party-btns { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 0 5px 12px 0; flex-shrink: 0; pointer-events: none; }
+.rpg-v7-root .party-btns .party-toggle { margin: 0; }
+.rpg-v7-root .outfit-toggle[hidden] { display: none !important; }
+.rpg-v7-root .outfit-toggle svg { width: 20px; height: 20px; display: block; }
+html:not(.rpg-classic) .rpg-v7-root .outfit-toggle { position: relative; isolation: isolate; border: 0; background: transparent; box-shadow: none; color: var(--study-ink, #ded5c2); }
+html:not(.rpg-classic) .rpg-v7-root .outfit-toggle::before { content: ""; position: absolute; inset: -3px; z-index: -1; pointer-events: none; background: var(--stock-ink, #c5a059); opacity: .85; -webkit-mask: var(--stock-round) center / contain no-repeat; mask: var(--stock-round) center / contain no-repeat; }
+html:not(.rpg-classic) .rpg-v7-root .outfit-toggle::after { content: ""; position: absolute; inset: 1px; z-index: -2; pointer-events: none; border-radius: 50%; background: var(--study-panel, #191c22); }
+html:not(.rpg-classic) .rpg-v7-root .outfit-toggle.on { color: var(--stock-ink, #c5a059); filter: drop-shadow(0 0 6px rgba(197,160,89,.55)); }
+html:not(.rpg-classic) .rpg-v7-root .outfit-toggle.on::before { opacity: 1; }
+/* 隊伍頁：立繪右下角 */
+html .rpg-v7-root .status-scaler .outfit-toggle.outfit-toggle-status { position: absolute; right: 26px; bottom: 26px; width: 70px; height: 70px; z-index: 30; cursor: pointer; }
+html .rpg-v7-root .status-scaler .outfit-toggle.outfit-toggle-status svg { width: 38px; height: 38px; }
+/* 像素家園角色面板：map-area 右下角。大小（36px）和下邊距（60px＝收縮鈕下邊距 12 + 36 + 間距 12）和非像素模式的地圖換裝鈕相同，
+   右邊距＝地圖鈕的左邊距（party-wrap 的 left）。面板本身不擋點擊，鈕要自己開 pointer-events，層級高於 .home-char-hit */
+html .rpg-v7-root .home-char-panel .outfit-toggle.outfit-toggle-home { position: absolute; right: clamp(6px, 1.2vw, 18px); bottom: 12px; z-index: 200; pointer-events: auto; cursor: pointer; }
 html:not(.rpg-classic) .rpg-v7-root .hud-toggle-btn {
     border-color: transparent; background: var(--study-panel, #191c22); box-shadow: none;
 }
@@ -1490,9 +1506,25 @@ html:not(.rpg-classic) .rpg-v7-root :is(.bag-scaler, .quest-scaler) .cat-btn {
     }
 
     /* 當父容器被標記為 minimized 時，滑動層向左完全收起 */
-    .hud-wrap.minimized .hud-slider {
-        transform: translateX(-100%); /* 完全移出畫面 */
+    /* HUD 圖（784×728）用 border-image 拼接，讓箭頭跟著文字延長：
+       左段 0–440 固定、中段 440–540 重複（整欄只有箭頭軸、每欄形狀相同）、右段 540–784 固定（箭頭尖端）。
+       --hud-u＝一個圖片像素的實際長度（圖高 = HUD 高，所以 u = HUD 寬 × 420 / 720 / 728）；
+       --hud-ext＝延長量（圖片像素），由 fitHudArrow() 設在 #hud-wrap；文字放得下時是 0，畫面和原本相同。
+       收合時多移延長的長度，箭頭才會完全移出畫面。 */
+    .hud-wrap { container-type: inline-size; }
+    .hud-slider { --hud-u: calc(100cqw * 420 / 720 / 728); }
+    .hud-art {
+        position: absolute; left: 0; top: 0; height: 100%;
+        width: calc((784 + var(--hud-ext, 0)) * var(--hud-u));
+        box-sizing: border-box; pointer-events: none;
+        border-style: solid; border-color: transparent;
+        border-width: 0 calc(244 * var(--hud-u)) 0 calc(440 * var(--hud-u));
+        border-image-slice: 0 244 0 440 fill;
+        border-image-repeat: round stretch;
     }
+    .hud-wrap.minimized .hud-slider { transform: translateX(calc(-100% - var(--hud-ext, 0) * var(--hud-u))); }
+    .hud-clock { margin-left: 0.6em; }
+    .hud-label.hud-colon { margin: 0 0.1em; }
 
     .hud-bg {
         width: 100%;
@@ -2862,12 +2894,46 @@ html:not(.rpg-classic) .rpg-v7-root :is(.bag-scaler, .quest-scaler) .cat-btn {
     .rpg-v7-root.generating .music-toggle,
     .rpg-v7-root.generating .hud-toggle-btn,
     .rpg-v7-root.generating .party-toggle,
+    .rpg-v7-root.generating .outfit-toggle,
     .rpg-v7-root.generating .menu-toggle,
     .rpg-v7-root.generating .theme-toggle {
         opacity: 1 !important;
         pointer-events: auto !important;
         cursor: pointer !important;
     }
+
+/* === 小遊戲開著時：選單與界面層要看得到 ===
+   小遊戲層（#minigame-layer，z 500）在 .map-area 裡；選單開的界面層本來都低於它，會被整片蓋住。
+   這裡只在 .minigame-open 時把它們升到小遊戲層之上，彼此的上下順序不變（status／bag／quest < 頂欄選單 < worldmap／display），
+   仍低於 .char-action-overlay(600) 與 .char-action-toast(700)。
+   不升 .mini-modal-layer、.char-selector-layer：它們的入口在小遊戲開著時已鎖住。
+   頂欄只有電腦版在地圖區裡；手機版的頁籤列不在地圖區裡，本來就看得到。 */
+.rpg-v7-root.minigame-open .status-layer-wrapper,
+.rpg-v7-root.minigame-open .bag-layer-wrapper,
+.rpg-v7-root.minigame-open .quest-layer-wrapper { z-index: 510; }
+.rpg-v7-root.minigame-open:not(.mobile-layout) .map-topbar { z-index: 515; }
+.rpg-v7-root.minigame-open .worldmap-layer-wrapper,
+.rpg-v7-root.minigame-open .display-layer-wrapper { z-index: 520; }
+
+/* === 小遊戲開著時：鎖住會改變數的操作（效果與「生成中」的鎖相同） ===
+   cat-btn、filter-opt 不鎖：戰鬥中要能查看資料。
+   opacity／filter 加 !important：蓋過 html:not(.rpg-classic) 版面（例如 .status-grid-btn）的 filter。 */
+.rpg-v7-root.minigame-open .btn-plus,
+.rpg-v7-root.minigame-open .batch-input,
+.rpg-v7-root.minigame-open .toggle-party-btn,
+.rpg-v7-root.minigame-open .item-delete-btn,
+.rpg-v7-root.minigame-open .quest-delete-btn,
+.rpg-v7-root.minigame-open .status-grid-btn,
+.rpg-v7-root.minigame-open #home-enable-btn,
+.rpg-v7-root.minigame-open #home-disable-btn,
+.rpg-v7-root.generating #home-enable-btn,
+.rpg-v7-root.generating #home-disable-btn {
+    opacity: 0.5 !important;
+    cursor: not-allowed !important;
+    pointer-events: none !important;
+    filter: grayscale(100%) !important;
+    transition: all 0.3s;
+}
 
 /* === [新增] 任務刪除按鈕 === */
     .quest-scaler .quest-delete-btn {
@@ -3268,12 +3334,12 @@ html:not(.rpg-classic) .rpg-v7-root :is(.bag-scaler, .quest-scaler) .cat-btn {
 .rpg-v7-root .map-area.pixel-home-loading .home-nav-arrow,
 .rpg-v7-root .map-area.pixel-home-loading .party-wrap { display: none !important; }
 
-/* --- 像素家園（含讀取中）：電腦版隱藏左上 HUD，頂欄中間顯示日期（只顯示，不能點）。
-   根元素的 pixel-home-on 由 syncPixelHomeTopbar() 設定 --- */
-.rpg-v7-root.pixel-home-on:not(.mobile-layout) .map-topbar .hud-toggle-btn,
-.rpg-v7-root.pixel-home-on:not(.mobile-layout) .map-area .hud-wrap { display: none !important; }
-.rpg-v7-root.pixel-home-on:not(.mobile-layout) .map-topbar .menu-wrap { margin-left: auto; }
-.rpg-v7-root.pixel-home-on:not(.mobile-layout) .topbar-date-strip {
+/* --- 家園（含舊版家園、像素場景與其讀取中）：電腦版隱藏左上 HUD，頂欄中間顯示日期（只顯示，不能點）。
+   根元素的 home-topbar-on 由 syncHomeTopbar() 設定 --- */
+.rpg-v7-root.home-topbar-on:not(.mobile-layout) .map-topbar .hud-toggle-btn,
+.rpg-v7-root.home-topbar-on:not(.mobile-layout) .map-area .hud-wrap { display: none !important; }
+.rpg-v7-root.home-topbar-on:not(.mobile-layout) .map-topbar .menu-wrap { margin-left: auto; }
+.rpg-v7-root.home-topbar-on:not(.mobile-layout) .topbar-date-strip {
     display: flex;
     align-items: center;
     position: absolute;
@@ -3289,7 +3355,7 @@ html:not(.rpg-classic) .rpg-v7-root :is(.bag-scaler, .quest-scaler) .cat-btn {
     letter-spacing: 2px;
     color: var(--text-color);
 }
-.rpg-v7-root.pixel-home-on:not(.mobile-layout) .topbar-date-strip .tds-chev { display: none; }
+.rpg-v7-root.home-topbar-on:not(.mobile-layout) .topbar-date-strip .tds-chev { display: none; }
 
 /* --- 像素家園的讀取畫面：開啟角色卡時，像素開關與 pixel-home.js 都要非同步載入，
    這段時間蓋住舊版家園畫面（背景圖），像素場景出現後淡出。第 19 層：在像素場景（20）與 HUD（85）之下 --- */
@@ -3527,6 +3593,117 @@ html:not(.rpg-classic) .rpg-v7-root :is(.bag-scaler, .quest-scaler) .cat-btn {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
     /* [修復] 移除 animation，改由 JS 控制首次出現動畫，避免重複 sync 導致閃爍 */
 }
+
+/* === 家園小地圖（2026-12-01）===
+   入口鈕貼在位置名牌右邊：名牌是 left:50% + translateX(-50%) 置中、寬度會變（輪播），所以按鈕自己 left:50%，
+   用 JS 寫進來的 --home-mm-lw（名牌寬）／--home-mm-lh（名牌高）算位置。面板放在 .map-area 內、蓋住整個地圖區（z 195：
+   名牌 180、人數超限清單 181、方向鍵 170、角色面板與像素場景之上；狀態／背包／任務等界面層 200 以上之下）。 */
+.home-minimap-btn {
+    position: absolute; left: 50%; top: 10px; z-index: 180;
+    width: 38px; height: var(--home-mm-lh, 36px); box-sizing: border-box; padding: 0;
+    transform: translateX(calc(var(--home-mm-lw, 120px) / 2 + 6px));
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(to bottom, rgba(42, 37, 34, 0.95), rgba(26, 21, 18, 0.95));
+    border: 1px solid #8a734b; border-bottom: 2px solid #ffaa00; border-radius: 4px; color: #ffcc66; cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6); transition: border-color .15s, color .15s;
+}
+.home-minimap-btn::before { content: ""; position: absolute; inset: -8px -3px; }   /* 觸控時加大點擊範圍（左右不超過和名牌的間距） */
+.home-minimap-btn:hover { border-color: #ffcc66; color: #fff3d0; }
+.home-minimap-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.rpg-v7-root.mobile-layout .home-minimap-btn {
+    top: 6px; width: 24px; border-bottom-width: 1px;
+    transform: translateX(calc(var(--home-mm-lw, 80px) / 2 + 4px));
+}
+.rpg-v7-root.mobile-layout .home-minimap-btn svg { width: 15px; height: 15px; }
+/* 手機版地圖區平常 3:2 太矮，小地圖開著時改 3:4（同 topbar-sheet-open） */
+.rpg-v7-root.mobile-layout.home-minimap-open .map-area { aspect-ratio: 3 / 4; }
+
+.home-mm-panel {
+    position: absolute; inset: 0; z-index: 195; box-sizing: border-box; display: flex; flex-direction: column;
+    --fs: max(14px, calc(14 * var(--home-u))); --fs-s: max(11px, calc(11 * var(--home-u)));
+    --gap: max(5px, calc(5 * var(--home-u))); --chip: max(40px, calc(40 * var(--home-u)));
+    gap: max(6px, calc(6 * var(--home-u))); padding: max(8px, calc(8 * var(--home-u))) max(12px, calc(12 * var(--home-u)));
+    background: linear-gradient(to bottom, #2a2522, #15110f); border-top: 3px solid #ffaa00;
+    color: #d0c8b6; font-family: "Noto Serif SC", "Noto Serif TC", serif; animation: homeMmFade .2s ease;
+}
+@keyframes homeMmFade { from { opacity: 0; } to { opacity: 1; } }
+.rpg-v7-root.mobile-layout .home-mm-panel { --fs: 10px; --fs-s: 9px; --gap: 2px; --chip: 30px; gap: 4px; padding: 4px 5px 5px; border-top-width: 2px; }
+
+/* 標題列：平常顯示標題；選取角色、滑鼠移到房間、觸控選取房間時換成資訊與「前往」 */
+.home-mm-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: max(30px, calc(30 * var(--home-u)));
+    padding-bottom: 4px; border-bottom: 1px solid rgba(138, 115, 75, 0.4); }
+.rpg-v7-root.mobile-layout .home-mm-head { min-height: 26px; gap: 4px; padding-bottom: 3px; }
+.home-mm-info { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs); color: #c9bfa8; }
+.rpg-v7-root.mobile-layout .home-mm-info { font-size: 12px; }
+.home-mm-info .home-mm-title { color: #ffcc66; font-weight: bold; letter-spacing: 2px; font-size: max(16px, calc(16 * var(--home-u))); }
+.rpg-v7-root.mobile-layout .home-mm-info .home-mm-title { font-size: 13px; letter-spacing: 1px; }
+.home-mm-info b { color: #ffcc66; }
+.home-mm-info .home-mm-ppl { color: #a8e6cf; }
+.home-mm-go { flex: none; background: linear-gradient(to bottom, rgba(138, 115, 75, 0.55), rgba(42, 37, 34, 0.95));
+    border: 1px solid #ffaa00; color: #ffcc66; border-radius: 4px; padding: 3px 14px; cursor: pointer; font: inherit;
+    font-size: var(--fs); letter-spacing: 1px; }
+.rpg-v7-root.mobile-layout .home-mm-go { font-size: 12px; padding: 3px 10px; }
+.home-mm-go:hover:not(:disabled) { color: #fff3d0; box-shadow: 0 0 8px rgba(255, 170, 0, 0.35); }
+.home-mm-go:disabled { opacity: .45; cursor: default; color: #a09880; border-color: #8a734b; }
+.home-mm-close { flex: none; background: none; border: none; color: #a09880; cursor: pointer; line-height: 1; padding: 2px 6px;
+    font: inherit; font-size: max(18px, calc(18 * var(--home-u))); }
+.rpg-v7-root.mobile-layout .home-mm-close { font-size: 16px; padding: 2px 4px; }
+.home-mm-close:hover { color: #ffcc66; }
+
+/* 角色列 */
+.home-mm-roster { flex: none; display: flex; justify-content: center; gap: max(8px, calc(8 * var(--home-u))); }
+.rpg-v7-root.mobile-layout .home-mm-roster { gap: 1px; }
+.home-mm-chip { display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: none; padding: 2px;
+    cursor: pointer; color: #a09880; font: inherit; font-size: var(--fs-s); line-height: 1.15; }
+.rpg-v7-root.mobile-layout .home-mm-chip { flex: 1 1 0; min-width: 0; padding: 1px 0; letter-spacing: -0.7px; }
+.home-mm-chip > .home-mm-nm { max-width: 100%; overflow: hidden; white-space: nowrap; }
+.home-mm-chip .home-mm-face { --sz: var(--chip); }
+.home-mm-chip:hover, .home-mm-chip.sel { color: #ffcc66; }
+.home-mm-chip.sel .home-mm-face { box-shadow: 0 0 0 2px #ffcc66; }
+.home-mm-chip.out .home-mm-face { opacity: .4; filter: grayscale(.6); }
+.home-mm-chip .home-mm-tag { font-size: 0.9em; color: #8fbf9f; }
+.home-mm-chip.out .home-mm-tag { color: #7a7262; }
+
+/* 頭像：隊伍頁頭像輪播的 face（圓形；img 依兩眼位置用百分比裁切）；讀不到時顯示名字第一個字 */
+.home-mm-face { --sz: 24px; position: relative; width: var(--sz); height: var(--sz); border-radius: 50%; flex: none; box-sizing: border-box;
+    display: inline-flex; align-items: center; justify-content: center; overflow: hidden;
+    background: #5a524a; color: #e8e8e8; border: 1px solid rgba(255, 220, 160, 0.35);
+    font-size: calc(var(--sz) * 0.5); line-height: 1; font-family: "Noto Sans SC", sans-serif; }
+.home-mm-face.img { color: transparent; background-color: #3a332c; }
+.home-mm-face img { position: absolute; max-width: none; display: block; pointer-events: none; user-select: none; }
+.home-mm-face.hl { box-shadow: 0 0 0 2px #ffcc66; }
+.home-mm-more { font-size: var(--fs-s); color: #a8e6cf; align-self: center; }
+
+/* 樓層：動態版面，每層是幾列 flex；格子寬度、列高度由 homeMmLayout() 算好寫進 style */
+.home-mm-floors { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: max(6px, calc(6 * var(--home-u))); }
+.rpg-v7-root.mobile-layout .home-mm-floors { gap: 4px; }
+.home-mm-floor { flex: none; min-height: 0; display: grid; grid-template-columns: max(30px, calc(30 * var(--home-u))) minmax(0, 1fr); gap: var(--gap); }
+.rpg-v7-root.mobile-layout .home-mm-floor { grid-template-columns: 12px minmax(0, 1fr); }
+.home-mm-rows { min-width: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.home-mm-row { display: flex; gap: var(--gap); min-width: 0; }
+.home-mm-row > * { flex: none; }
+.home-mm-flabel { display: flex; align-items: center; justify-content: center; color: #8a734b; font-size: var(--fs-s);
+    border-right: 1px solid rgba(138, 115, 75, 0.35); writing-mode: vertical-rl; letter-spacing: 2px; }
+.rpg-v7-root.mobile-layout .home-mm-flabel { letter-spacing: 0; font-size: 9px; }
+
+.home-mm-cell { position: relative; min-height: 0; box-sizing: border-box; padding: 3px 4px 4px; overflow: hidden;
+    display: flex; flex-direction: column; gap: 2px; border-radius: 3px; cursor: pointer;
+    background: rgba(255, 240, 210, 0.05); border: 1px solid rgba(138, 115, 75, 0.45); transition: background .15s, border-color .15s; }
+.rpg-v7-root.mobile-layout .home-mm-cell { padding: 1px 1px 2px 2px; gap: 1px; }
+.home-mm-cell .home-mm-nm { flex: none; font-size: var(--fs); color: #c9bfa8; white-space: nowrap; overflow: hidden; line-height: 1.2; }
+.rpg-v7-root.mobile-layout .home-mm-cell .home-mm-nm { font-size: 9.5px; letter-spacing: -0.5px; }
+.home-mm-cell .home-mm-faces { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 2px; }
+.home-mm-cell:hover, .home-mm-cell.pick { background: rgba(255, 204, 102, 0.12); border-color: #c9a25e; }
+.home-mm-cell.pick { border-style: dashed; border-color: #ffcc66; }
+.home-mm-cell.yard { background: rgba(120, 160, 100, 0.08); border-style: dashed; border-color: rgba(130, 160, 110, 0.5); }
+.home-mm-cell.yard:hover, .home-mm-cell.yard.pick { background: rgba(140, 190, 120, 0.16); border-color: #a8c890; }
+.home-mm-cell.here { border: 1px solid #ffaa00; background: rgba(255, 170, 0, 0.12); cursor: default; }
+.home-mm-cell.here .home-mm-nm { color: #ffcc66; }
+.home-mm-cell.stairs { cursor: default; background: none; border: 1px dashed rgba(138, 115, 75, 0.3); align-items: center; justify-content: center; }
+.home-mm-cell.stairs .home-mm-nm { color: #6f6553; font-size: var(--fs-s); }
+/* 找到的角色：金框＋輕微晃動（不用閃光） */
+.home-mm-cell.found { border: 2px solid #ffcc66; box-shadow: 0 0 10px rgba(255, 204, 102, 0.45); animation: homeMmNudge 1.4s ease-in-out infinite; }
+@keyframes homeMmNudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
 
 /* [修復] 僅首次出現時播放動畫（由 JS 添加此 class） */
 .home-location-label.fade-in {
@@ -6246,6 +6423,7 @@ html:not(.rpg-classic) .rpg-v7-root .bag-scaler .item-delete-btn:hover .rpg-ico 
         <div class="hud-wrap" id="hud-wrap">
             <div class="hud-slider"> 
                 <div class="hud-bg" id="hud-bg">
+                    <div class="hud-art" id="hud-art"></div>
                     <div class="hud-element time-group">
                         <span class="hud-value" id="hud-time">读取中...</span>
                     </div>
@@ -6259,7 +6437,10 @@ html:not(.rpg-classic) .rpg-v7-root .bag-scaler .item-delete-btn:hover .rpg-ico 
         </div>
 
         <div class="party-wrap">
-            <div class="icon-btn party-toggle">-</div>
+            <div class="party-btns">
+                <div class="icon-btn outfit-toggle" title="换装" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 5.2a2.1 2.1 0 1 1 2.1 2.1v1.2"/><path d="M12 8.5 3.2 15c-.7.5-.35 1.6.5 1.6h16.6c.85 0 1.2-1.1.5-1.6L12 8.5z"/></svg></div>
+                <div class="icon-btn party-toggle">-</div>
+            </div>
             <div class="faces-row" id="party-container"></div>
         </div>
 
@@ -6503,6 +6684,8 @@ html:not(.rpg-classic) .rpg-v7-root .bag-scaler .item-delete-btn:hover .rpg-ico 
                         <img src="" class="tachie-img" id="big-tachie">
                     </div>
 
+                    <div class="icon-btn outfit-toggle outfit-toggle-status" title="换装" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 5.2a2.1 2.1 0 1 1 2.1 2.1v1.2"/><path d="M12 8.5 3.2 15c-.7.5-.35 1.6.5 1.6h16.6c.85 0 1.2-1.1.5-1.6L12 8.5z"/></svg></div>
+
                     <div class="data-section">
                         <div class="char-name-box" id="char-name">NAME</div>
                         
@@ -6671,12 +6854,258 @@ html:not(.rpg-classic) .rpg-v7-root .bag-scaler .item-delete-btn:hover .rpg-ico 
 </div>
 </div>
 <!-- [新增] State 查看面板 -->
-<div id="state-viewer-panel" class="state-viewer-panel" style="display:none">
-    <div class="state-viewer-toggle" onclick="toggleStateViewer()">
+<style id="state-viewer-css">
+/* ── [變量列改版 20261201] 仿 NewCard 的變量更新：黃銅儀表牌橫條＋浮層（MVU／XBX 共用；重新解析的樣式 XBX 用不到）──
+   位置照原版：紙張外、按鈕列下方的一整列；高度 40px（原版 31px，pgStateRowHeight 量的是 .state-viewer-toggle）。
+   展開改用浮層，從變量列往上蓋住按鈕列與紙張；卡片高度不變。 */
+.rpg-v7-root {
+    --sv-bg: rgba(0, 0, 0, .28);
+    --sv-plate: #14171c;                 /* 雙線框的內圈（同深色紙張底） */
+    --sv-line: rgba(138, 115, 75, .55);
+    --sv-line-soft: rgba(138, 115, 75, .22);
+    --sv-brass: #c5a059;
+    --sv-brass-dim: #6e5a36;
+    --sv-ink-dim: #8f8778;
+    --sv-ink-strong: #ece3cf;
+    --sv-emph: #d9b56a;
+    --sv-add: #8fb07f;
+    --sv-del: #d0806e;
+    --sv-val: #cfc6b2;
+    --sv-pop-bg: #171a1f;
+}
+.rpg-v7-root.light-mode {
+    --sv-bg: rgba(92, 64, 51, .07);
+    --sv-plate: #f8f0dd;
+    --sv-line: rgba(92, 64, 51, .45);
+    --sv-line-soft: rgba(92, 64, 51, .18);
+    --sv-brass: #8a6d3b;
+    --sv-brass-dim: #b89a66;
+    --sv-ink-dim: #7d6a58;
+    --sv-ink-strong: #2c1e14;
+    --sv-emph: #8a4d12;
+    --sv-add: #3f6b34;
+    --sv-del: #a33a2a;
+    --sv-val: #3b2a1e;
+    --sv-pop-bg: #fbf5e8;
+}
+
+.rpg-v7-root .state-viewer-panel.svx {
+    position: relative;
+    z-index: 30;
+    overflow: visible;
+    border-top: 1px solid var(--border-main);
+    background: var(--bg-text-area);
+    font-family: "Noto Serif SC", "Songti SC", serif;
+}
+
+/* 橫條＝儀表牌：內凹底色、雙線框、四角鉚釘。高度維持一列。 */
+.rpg-v7-root .svx .state-viewer-toggle {
+    position: relative;
+    display: flex; align-items: center; gap: 8px;
+    box-sizing: border-box; width: 100%; min-height: 40px; margin: 0;   /* 原版 31px；放大後 40px（pgStateRowHeight 會量到新高度） */
+    padding: 6px 16px 6px 18px;
+    border: 0; border-radius: 0;
+    background: var(--sv-bg);
+    box-shadow: inset 0 0 0 3px var(--sv-plate), inset 0 0 0 4px var(--sv-line-soft), inset 0 2px 7px rgba(0, 0, 0, .3);
+    color: var(--sv-ink-strong);
+    font: 600 14px/1.2 "Noto Serif SC", "Songti SC", serif;
+    letter-spacing: .12em;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    transition: background .2s;
+}
+.rpg-v7-root .svx .state-viewer-toggle::before {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    --rv: radial-gradient(circle, var(--sv-brass) 0 1.2px, var(--sv-brass-dim) 1.5px, transparent 2.2px);
+    background: var(--rv) left 2px top 2px / 8px 8px no-repeat, var(--rv) right 2px top 2px / 8px 8px no-repeat,
+                var(--rv) left 2px bottom 2px / 8px 8px no-repeat, var(--rv) right 2px bottom 2px / 8px 8px no-repeat;
+    opacity: .85;
+}
+.rpg-v7-root .svx .state-viewer-toggle:hover { background: linear-gradient(rgba(197, 160, 89, .08), rgba(197, 160, 89, .08)), var(--sv-bg); }
+.rpg-v7-root .svx .state-viewer-toggle:focus-visible { outline: 1px solid var(--sv-brass); outline-offset: -5px; }
+.rpg-v7-root .svx .state-viewer-label { display: inline-flex; align-items: center; white-space: nowrap; }
+.rpg-v7-root .svx .state-viewer-label .rpg-ico { flex: none; width: 1.15em; height: 1.15em; color: var(--sv-brass); stroke-width: 1.6; }
+
+.rpg-v7-root .svx-pill {
+    flex: 0 0 auto; padding: 3px 10px; border: 1px solid var(--sv-line); border-radius: 999px;
+    color: var(--sv-emph); font: 500 12.5px/1.2 "Noto Sans SC", "Microsoft YaHei", sans-serif; letter-spacing: .06em; white-space: nowrap;
+}
+.rpg-v7-root .svx-pill:empty { display: none; }
+.rpg-v7-root .svx-pill.is-plain { color: var(--sv-ink-dim); }
+.rpg-v7-root .svx-pill.is-missing { color: var(--sv-del); border-color: var(--sv-del); }
+
+/* 生成中：還沒寫到變量區域時，舊的橫條變淡且不能按；寫到 <JSONPatch> 後改成「更新中」。 */
+.rpg-v7-root.generating .svx:not(.is-live) .state-viewer-toggle { opacity: .5; pointer-events: none; }
+.rpg-v7-root .svx.is-live .state-viewer-toggle { cursor: default; }
+.rpg-v7-root .svx.is-live .svx-pill::after { content: '…'; display: inline-block; width: 1em; text-align: left; animation: svxBlink 1.2s steps(4) infinite; }
+.rpg-v7-root .svx.is-live .state-viewer-label .rpg-ico { animation: svxNod 1.6s ease-in-out infinite alternate; transform-origin: 50% 60%; }
+@keyframes svxBlink { 0% { clip-path: inset(0 100% 0 0); } 100% { clip-path: inset(0 -10% 0 0); } }
+@keyframes svxNod { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+
+/* 浮層：從變量列往上展開，寬度上限 32rem，最大高度由 JS 依紙張頂端算出（--svx-max）。 */
+.rpg-v7-root .svx-pop {
+    display: none;
+    position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
+    box-sizing: border-box; width: min(calc(100% - 20px), 36rem); max-height: var(--svx-max, 360px);
+    overflow-y: auto; overscroll-behavior: contain;
+    border: 1px solid var(--sv-line); border-radius: 3px;
+    background: linear-gradient(var(--sv-bg), var(--sv-bg)), var(--sv-pop-bg);
+    box-shadow: inset 0 0 0 3px var(--sv-pop-bg), inset 0 0 0 4px var(--sv-line-soft), 0 12px 32px rgba(0, 0, 0, .5);
+    color: var(--sv-ink-strong);
+    scrollbar-width: thin; scrollbar-color: var(--sv-brass-dim) transparent;
+    animation: svxRise .16s ease-out;
+}
+.rpg-v7-root .svx-pop::-webkit-scrollbar { width: 4px; }
+.rpg-v7-root .svx-pop::-webkit-scrollbar-thumb { background: var(--sv-brass-dim); border-radius: 2px; }
+.rpg-v7-root .svx.is-open .svx-pop { display: block; }
+.rpg-v7-root.generating .svx-pop { display: none; }
+@keyframes svxRise { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+.rpg-v7-root .svx-head {
+    position: sticky; top: 0; z-index: 1;
+    display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 6px 0 16px;
+    background: var(--sv-pop-bg);
+    box-shadow: inset 0 3px 0 var(--sv-pop-bg);
+}
+.rpg-v7-root .svx-title {
+    flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0;
+    font: 600 15px/1.2 "Noto Serif SC", "Songti SC", serif; letter-spacing: .12em; white-space: nowrap;
+}
+.rpg-v7-root .svx-title .rpg-ico { flex: none; width: 1.15em; height: 1.15em; color: var(--sv-brass); stroke-width: 1.6; margin-right: 0; }
+.rpg-v7-root .svx-close {
+    flex: 0 0 auto; width: 40px; height: 40px; margin: 0; padding: 0; border: 0; background: none;
+    color: var(--sv-ink-dim); font: 300 26px/1 sans-serif; cursor: pointer;
+}
+.rpg-v7-root .svx-close:hover { color: var(--sv-ink-strong); }
+.rpg-v7-root .svx-close:focus-visible { outline: 1px solid var(--sv-brass); outline-offset: -2px; }
+
+/* 一行一項：操作標記、路徑（最後一段加粗）、新值。 */
+.rpg-v7-root .svx-body { margin: 0 12px; padding: 2px 6px 14px; border-top: 1px dashed var(--sv-line); }
+.rpg-v7-root .svx-op { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 12px; align-items: start; padding: 10px 0; }
+.rpg-v7-root .svx-op + .svx-op { border-top: 1px solid var(--sv-line-soft); }
+.rpg-v7-root .svx-tag {
+    grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; margin-top: 1px; box-sizing: border-box;
+    border: 1px solid currentColor; border-radius: 2px; color: var(--sv-ink-dim);
+    font: 600 14px/1 "Noto Sans SC", "Microsoft YaHei", sans-serif;
+}
+.rpg-v7-root .svx-op[data-op="replace"] .svx-tag { color: var(--sv-emph); }
+.rpg-v7-root .svx-op[data-op="add"] .svx-tag, .rpg-v7-root .svx-op[data-op="insert"] .svx-tag { color: var(--sv-add); }
+.rpg-v7-root .svx-op[data-op="remove"] .svx-tag { color: var(--sv-del); }
+.rpg-v7-root .svx-op[data-op="delta"] .svx-tag { color: var(--color-dialogue); font-family: "Segoe UI", Arial, sans-serif; font-size: 16px; }
+.rpg-v7-root .svx-path { font: 13.5px/1.55 "Noto Sans SC", "Microsoft YaHei", sans-serif; color: var(--sv-ink-dim); overflow-wrap: anywhere; }
+.rpg-v7-root .svx-sep { margin: 0 4px; opacity: .55; }
+.rpg-v7-root .svx-key { color: var(--sv-ink-strong); font-weight: 600; }
+/* [增量校正 20261201] 增量校正接上的修正：虛線加小標題分開。 */
+.rpg-v7-root .svx-fix { margin-top: 6px; padding: 10px 0 3px; border-top: 1px dashed var(--sv-line); color: var(--sv-ink-dim); font: 600 12px/1 "Noto Sans SC", "Microsoft YaHei", sans-serif; letter-spacing: .14em; }
+.rpg-v7-root .svx-val { font: 14.5px/1.6 ui-monospace, "Cascadia Code", Consolas, monospace; color: var(--sv-val); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rpg-v7-root .svx-val.is-up { color: var(--sv-add); }
+.rpg-v7-root .svx-val.is-down { color: var(--sv-del); }
+.rpg-v7-root .svx-val.is-none { color: var(--sv-ink-dim); font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif; }
+/* XBX：<state> 每行的「# 說明」，放在值的下方。 */
+.rpg-v7-root .svx-cmt { grid-column: 2; margin-top: 3px; font: 12.5px/1.5 "Noto Sans SC", "Microsoft YaHei", sans-serif; color: var(--sv-ink-dim); overflow-wrap: anywhere; }
+.rpg-v7-root .svx-raw { margin: 10px 0 0; font: 13.5px/1.65 ui-monospace, "Cascadia Code", Consolas, monospace; color: var(--sv-ink-dim); white-space: pre-wrap; word-break: break-all; }
+
+/* ── [只有 MVU 版] 重新解析：浮層標題列的按鈕、底部的確認與提示 ── */
+.rpg-v7-root .svx-btn {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; margin: 0; padding: 0 12px;
+    border: 1px solid var(--sv-brass-dim); border-radius: 2px; background: none; color: var(--sv-emph);
+    font: 500 13px/1 "Noto Sans SC", "Microsoft YaHei", sans-serif; letter-spacing: .08em; cursor: pointer;
+}
+.rpg-v7-root .svx-btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.rpg-v7-root .svx-btn:hover { background: rgba(197, 160, 89, .14); }
+.rpg-v7-root .svx-btn:focus-visible { outline: 1px solid var(--sv-brass); outline-offset: 2px; }
+.rpg-v7-root .svx-btn.is-quiet { border-color: var(--sv-line); color: var(--sv-ink-dim); }
+.rpg-v7-root .svx-btn.is-main { border-color: var(--sv-brass); background: var(--sv-brass); color: var(--sv-pop-bg); font-weight: 600; }
+.rpg-v7-root .svx-btn.is-main:hover { filter: brightness(1.08); }
+.rpg-v7-root .svx-retry, .rpg-v7-root .svx-repair { display: none; }
+.rpg-v7-root .svx.can-retry .svx-retry, .rpg-v7-root .svx.can-repair .svx-repair { display: inline-flex; }
+.rpg-v7-root .svx.is-confirm .svx-retry, .rpg-v7-root .svx.is-retrying .svx-retry,
+.rpg-v7-root .svx.is-confirm .svx-repair, .rpg-v7-root .svx.is-retrying .svx-repair { display: none; }
+/* 橫條上的「重新解析」：疊在橫條右側（不和橫條按鈕巢狀），橫條高度不變；膠囊往左讓出位置。
+   卡片 360px 以下只留圖示。 */
+.rpg-v7-root .svx { container: svx-bar / inline-size; }
+.rpg-v7-root .svx-retry-bar {
+    position: absolute; z-index: 1; top: 0; bottom: 0; right: 12px; margin: auto 0;
+    height: 28px; min-height: 28px; padding: 0 10px; font-size: 12.5px;
+}
+.rpg-v7-root .svx.can-retry:not(.is-retrying):not(.is-confirm) .state-viewer-toggle { padding-right: 122px; }
+@container svx-bar (max-width: 360px) {
+    .rpg-v7-root .svx-retry-bar .svx-btn-text { display: none; }
+    .rpg-v7-root .svx-retry-bar { padding: 0 8px; }
+    .rpg-v7-root .svx.can-retry:not(.is-retrying):not(.is-confirm) .state-viewer-toggle { padding-right: 56px; }
+}
+/* [增量校正 20261201] 浮層 420px 以下（手機）：標題列換行。標題＋關閉鈕在第一行，「增量校正」「重新解析」在第二行並排、保留文字，
+   避免和「解析失败」等膠囊重疊。標題的寬度留 49px（關閉鈕 40px＋間距 8px＋1px 餘量），按鈕一定換到第二行。 */
+.rpg-v7-root .svx-pop { container: svx-pop / inline-size; }
+@container svx-pop (max-width: 420px) {
+    .rpg-v7-root .svx-head { flex-wrap: wrap; row-gap: 0; }
+    .rpg-v7-root .svx-title { flex: 1 1 calc(100% - 49px); min-height: 50px; }
+    .rpg-v7-root .svx-close { order: 1; }
+    .rpg-v7-root .svx-head .svx-repair, .rpg-v7-root .svx-head .svx-retry { order: 2; flex: 1 1 0; justify-content: center; margin-bottom: 10px; white-space: nowrap; }
+}
+.rpg-v7-root .svx-empty { margin: 0 12px; padding: 12px 6px 14px; border-top: 1px dashed var(--sv-line); color: var(--sv-ink-dim); font: 14px/1.6 "Noto Sans SC", "Microsoft YaHei", sans-serif; }
+.rpg-v7-root .svx-note {
+    display: none; margin: 0 12px; padding: 12px 6px 14px; border-top: 1px dashed var(--sv-line);
+    color: var(--sv-ink-strong); font: 14px/1.65 "Noto Sans SC", "Microsoft YaHei", sans-serif;
+}
+.rpg-v7-root .svx-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.rpg-v7-root .svx.is-confirm .svx-confirm, .rpg-v7-root .svx.is-retrying .svx-wait, .rpg-v7-root .svx.is-no-script .svx-no-script,
+.rpg-v7-root .svx.is-plot-only .svx-plot-only, .rpg-v7-root .svx.is-failed:not(.is-confirm):not(.is-retrying) .svx-failed { display: block; }
+.rpg-v7-root .svx-wait { color: var(--sv-ink-dim); }
+.rpg-v7-root .svx-wait::after { content: '…'; display: inline-block; width: 1em; animation: svxBlink 1.2s steps(4) infinite; }
+.rpg-v7-root .svx-failed, .rpg-v7-root .svx-no-script { color: var(--sv-del); }
+/* [增量校正 20261201] 已送出（等玩家在酒館視窗填寫）、MVU 版本太舊。 */
+.rpg-v7-root .svx.is-repair-sent .svx-repair-sent, .rpg-v7-root .svx.is-repair-old .svx-repair-old { display: block; }
+.rpg-v7-root .svx-repair-sent { color: var(--sv-ink-dim); }
+.rpg-v7-root .svx-repair-old { color: var(--sv-del); }
+
+@media (prefers-reduced-motion: reduce) {
+    .rpg-v7-root .svx-wait::after { animation: none; }
+    .rpg-v7-root .svx.is-live .svx-pill::after, .rpg-v7-root .svx.is-live .state-viewer-label .rpg-ico, .rpg-v7-root .svx-pop { animation: none; }
+}
+/* [變量列改版 20261201] MVU 解析中（重新解析等待中、或最後一樓的额外模型解析進行中）：鎖住會寫變量的按鈕。
+   清單同小遊戲的鎖（.minigame-open），另加回家按鈕；JS 端由 varsLocked() 擋。 */
+.rpg-v7-root.mvu-parsing .btn-plus,
+.rpg-v7-root.mvu-parsing .batch-input,
+.rpg-v7-root.mvu-parsing .toggle-party-btn,
+.rpg-v7-root.mvu-parsing .go-home-btn,
+.rpg-v7-root.mvu-parsing .item-delete-btn,
+.rpg-v7-root.mvu-parsing .quest-delete-btn,
+.rpg-v7-root.mvu-parsing .status-grid-btn,
+.rpg-v7-root.mvu-parsing #home-enable-btn,
+.rpg-v7-root.mvu-parsing #home-disable-btn {
+    opacity: 0.5 !important;
+    cursor: not-allowed !important;
+    pointer-events: none !important;
+    filter: grayscale(100%) !important;
+    transition: all 0.3s;
+}
+</style>
+<div id="state-viewer-panel" class="state-viewer-panel svx" style="display:none">
+    <button type="button" class="state-viewer-toggle" onclick="toggleStateViewer()" aria-haspopup="dialog" aria-expanded="false" aria-controls="state-viewer-pop">
         <span class="state-viewer-label"><svg class="rpg-ico inline" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1.6"/><path d="M8.6 3V21"/><path d="M11.6 8.5h4.4M11.6 12h4.4M11.6 15.5h2.8"/></svg>变量更新状态</span>
-        <span id="state-viewer-arrow" class="state-viewer-arrow">▼</span>
+        <span class="svx-pill" id="svx-pill"></span>
+    </button>
+    <button type="button" class="svx-btn svx-retry svx-retry-bar" data-svx-action="ask" aria-label="重新解析"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3.5v3h-3"/><path d="M12.7 6.4A5 5 0 1 0 13 10"/></svg><span class="svx-btn-text">重新解析</span></button>
+    <div class="svx-pop" id="state-viewer-pop" role="dialog" aria-label="变量更新状态">
+        <div class="svx-head">
+            <div class="svx-title"><svg class="rpg-ico inline" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1.6"/><path d="M8.6 3V21"/><path d="M11.6 8.5h4.4M11.6 12h4.4M11.6 15.5h2.8"/></svg><span>变量更新状态</span><span class="svx-pill" id="svx-pop-pill"></span></div>
+            <button type="button" class="svx-btn svx-repair" data-svx-action="ask-repair" aria-label="增量校正"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3.2l2.3 2.3L6.3 12H4v-2.3z"/><path d="M9 4.7l2.3 2.3"/></svg><span class="svx-btn-text">增量校正</span></button>
+            <button type="button" class="svx-btn svx-retry" data-svx-action="ask" aria-label="重新解析"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 3.5v3h-3"/><path d="M12.7 6.4A5 5 0 1 0 13 10"/></svg><span class="svx-btn-text">重新解析</span></button>
+            <button type="button" class="svx-close" data-svx-action="close" aria-label="关闭">×</button>
+        </div>
+        <div id="state-viewer-body"></div>
+        <div class="svx-note svx-confirm"><span id="svx-confirm-text"></span>
+            <div class="svx-row"><button type="button" class="svx-btn is-quiet" data-svx-action="cancel">取消</button><button type="button" class="svx-btn is-main" id="svx-confirm-go" data-svx-action="retry">重新解析</button></div></div>
+        <div class="svx-note svx-wait" role="status">已送出，等待 MVU 解析</div>
+        <div class="svx-note svx-repair-sent" role="status">已送出。请在酒馆窗口填写校正重点（可以留空），再确认预览。</div>
+        <div class="svx-note svx-repair-old" role="status">目前的 MVU 版本没有「增量校正」。请更新 MVU 脚本，或改用「重新解析」。</div>
+        <div class="svx-note svx-failed" role="status">MVU 没有写入变量更新，可以再按一次「重新解析」。</div>
+        <div class="svx-note svx-no-script" role="status">找不到 MVU 脚本。请确认酒馆助手里的 MVU 脚本已启用。</div>
+        <div class="svx-note svx-plot-only" role="status">MVU 的更新方式是「随AI输出」，不会另外解析变量。可以在 MVU 设置改用「额外模型解析」后再按一次，或重新生成这一楼。</div>
     </div>
-    <pre id="state-viewer-body" class="state-viewer-body"></pre>
 </div>
     
     <div class="control-panel">
@@ -7999,13 +8428,14 @@ function nextImgUrl(url) {
 }
 
 // CSS 背景圖沒有載入失敗的事件：另外用 Image 載入同一個網址（和背景共用瀏覽器快取），失敗就換下一個
-function setBgImage(el, url) {
-    el.style.backgroundImage = url ? `url('${url}')` : '';
+// prop：要設定的樣式屬性（預設 backgroundImage；HUD 箭頭用 borderImageSource）
+function setBgImage(el, url, prop = 'backgroundImage') {
+    el.style[prop] = url ? `url('${url}')` : '';
     if (!url || !_imgAlts.has(url)) return;
     const probe = new Image();
     probe.onerror = () => {
         const next = nextImgUrl(url);
-        if (next && el.style.backgroundImage.includes(url)) setBgImage(el, next);
+        if (next && el.style[prop].includes(url)) setBgImage(el, next, prop);
     };
     probe.src = url;
 }
@@ -8014,9 +8444,239 @@ function setBgImage(el, url) {
 document.addEventListener('error', (e) => {
     const el = e.target;
     if (el?.tagName !== 'IMG') return;
-    const next = nextImgUrl(el.getAttribute('src'));
-    if (next) el.src = next;
+    const failedSrc = el.getAttribute('src');
+    const next = nextImgUrl(failedSrc);
+    if (next) { el.src = next; return; }
+    // [換裝 1130] 換裝圖全部讀不到：改回原圖，並把這張換裝圖記成 fail
+    const normal = el.dataset.normalSrc;
+    if (normal) {
+        const owner = _outfitUrlOwner.get(failedSrc);
+        if (owner) owner.s = 'fail';
+        delete el.dataset.normalSrc;
+        delete el.dataset.outfitSrc;
+        el.src = normal;
+        refreshOutfitUI();
+    }
 }, { capture: true, signal: _rpgLifetime.signal });
+
+// ============================================================
+// [換裝 1130／規則 1201] 換裝：地点在 excludePlaces 或子地点含 exclude 任一詞 → 不能換；否則地点在 places（整個地点），
+// 或子地点含 subPlaces（世界書的子地点名稱）或 include（AI 自訂子地点的關鍵詞）任一詞 → 可以換裝。子地点是「家」時不能換。
+// 種類是參數；開關在 RPG_GLOBAL_STATE.outfitOn（{ 種類: true }），存 localStorage rpgOutfit。
+// 圖片 party/<鍵名>/<種類>/<map|face|img>.webp 在 GitHub，另有 imgchest／catbox（OUTFIT_HOSTS）；只在 outfitPlace 不是 null 時才預載。
+// 常駐換裝：OUTFIT_FORCE 有值時不看上面的地點規則，任何地點（含家園）都用該種類；設成 null 就照地點規則（OUTFITS）。
+// ============================================================
+const OUTFITS = {
+    swim: {
+        places: ['珍珠海岸', '柏鲁克海峡', '如蜜海', '碎星海'],
+        subPlaces: ['白沙湾', '蔚蓝别苑', '镜湖庄园'],
+        include: ['沙滩', '沙灘', '海滩', '海灘', '海水浴场', '海水浴場', '泳池', '游泳', '戏水', '戲水', '海岸'],
+        exclude: [],
+        excludePlaces: ['巡礼浅滩'],
+    },
+};
+// [換裝 1201] 常駐換裝：有值時不看地點，一律用這個種類（家園也可以換）；設成 null 就還原成地點判斷（OUTFITS 的規則）
+const OUTFIT_FORCE = 'swim';
+const OUTFIT_CHAR_KEYS = { '爱娜': 'aina', '琳': 'lin', '米拉露恩': 'miralune', '黛芬妮': 'daphne', '芙蕾嘉': 'freya',
+                           '穗': 'sui', '莉迪娅': 'lydia', '璐法': 'lufa', '奈芙蒂': 'nefti' };   // 主角沒有換裝
+const OUTFIT_PREF_KEY = 'rpgOutfit';
+// 換裝圖的 imgchest／catbox 檔名：[imgchest, catbox]＝cdn.imgchest.com/files/<id>.webp、files.catbox.moe/<id>.webp。
+// 沒有列出的種類或角色只用 GitHub（jsDelivr＋raw）。
+const OUTFIT_HOSTS = {
+    swim: {
+        aina:     { img: ['227dd1b1d7f4', 'uz25ec'], face: ['81bc6405254f', 'r8ay3h'], map: ['2c37b5e036cd', 'vm13sd'] },
+        lin:      { img: ['c4173840fc20', 'w7jd92'], face: ['b28359b7dedf', '2njn7a'], map: ['c487897b160f', 'gln9az'] },
+        miralune: { img: ['e4222699b904', '4zt7e4'], face: ['cf7f5b5a351a', 'lhq1bl'], map: ['f8d3a1560a7b', 'egy05y'] },
+        daphne:   { img: ['46e415be4a44', 'kq4bkj'], face: ['4e8d8d07da79', 'dz72eb'], map: ['738fe22b1cee', '1zuzah'] },
+        freya:    { img: ['f01e46a78bf4', '6x1xxj'], face: ['c22fa2bc1b95', 'gz2ba6'], map: ['c283b735407a', 'n3r4rw'] },
+        sui:      { img: ['4a96ec253439', 'n9ripk'], face: ['2bbaa5c7f7c9', 'arqmmn'], map: ['789a89c73061', 'lh6k04'] },
+        lydia:    { img: ['a07bd39941eb', 'a7djcp'], face: ['dbf7abefac09', 'fawdeb'], map: ['7ab94e564234', 'gev2jd'] },
+        lufa:     { img: ['ae80167f205e', '6qv31v'], face: ['ccfadfbec049', '2wk9dg'], map: ['b1c6eb16c876', 'tqkrq3'] },
+        nefti:    { img: ['ccb831f98dea', '1osbrb'], face: ['c593ed0c0965', 'bz319p'], map: ['312ddc122fbb', '5qo67v'] },
+    },
+};
+// 全域狀態（RPG_GLOBAL_STATE）在 XBX 版比這裡晚建立，所以第一次用到時才建立 outfitOn（topWindow 也還不能用）
+const _outfitTop = window.parent || window;
+function outfitOnMap() {
+    const gs = _outfitTop.RPG_GLOBAL_STATE;
+    if (!gs) return {};
+    if (!gs.outfitOn) {
+        const saved = new _outfitTop.Object();
+        try {
+            const o = JSON.parse(_outfitTop.localStorage.getItem(OUTFIT_PREF_KEY) || '{}');
+            if (o && typeof o === 'object') Object.keys(OUTFITS).forEach(k => { if (o[k] === true) saved[k] = true; });
+        } catch (e) { /* 讀不到時全部關閉 */ }
+        gs.outfitOn = saved;
+    }
+    return gs.outfitOn;
+}
+let outfitPlace = null;          // 目前可用的換裝種類（null＝這裡不能換裝）
+let _outfitMapIds = [];          // 地圖上目前顯示的隊伍角色（renderParty 設定）
+let _outfitMapSig = '';          // 地圖立繪目前對應的換裝圖簽名（沒變就不重畫）
+const _outfitCache = new Map();        // '種類/鍵名/field' → { s: 'ok'|'fail'|'pending', url }
+const _outfitUrlOwner = new Map();     // 圖片網址 → _outfitCache 的項目（img 的 error 用）
+
+// 符合的種類（第一個符合的）或 null。子地点是 家、空值時回 null（家園模式由呼叫端判斷）
+function outfitForPlace(place, sub) {
+    place = typeof place === 'string' ? place.trim() : '';
+    sub = typeof sub === 'string' ? sub.trim() : '';
+    if (sub === '0') sub = '';
+    if (sub === '家') return null;
+    for (const [kind, cfg] of Object.entries(OUTFITS)) {
+        if ((cfg.excludePlaces || []).includes(place)) continue;
+        if ((cfg.exclude || []).some(w => sub.includes(w))) continue;
+        if ((cfg.places || []).includes(place)) return kind;
+        if (sub && [...(cfg.subPlaces || []), ...(cfg.include || [])].some(w => sub.includes(w))) return kind;
+    }
+    return null;
+}
+
+// 回傳 'ok'|'fail'|'pending'。第一次查詢時預載；失敗就換下一個網址，全部失敗記 fail
+function outfitAsset(name, field) {
+    const kind = outfitPlace, key = OUTFIT_CHAR_KEYS[name];
+    if (!kind || !key) return 'fail';
+    const ck = `${kind}/${key}/${field}`;
+    let ent = _outfitCache.get(ck);
+    if (ent) return ent.s;
+    ent = { s: 'pending', url: '' };
+    _outfitCache.set(ck, ent);
+    const h = OUTFIT_HOSTS[kind]?.[key]?.[field];
+    let cur = img(h ? `https://cdn.imgchest.com/files/${h[0]}.webp` : '', h ? `https://files.catbox.moe/${h[1]}.webp` : '',
+                  `party/${key}/${kind}/${field}.webp`);
+    (_imgAlts.get(cur) || [cur]).forEach(u => _outfitUrlOwner.set(u, ent));
+    const probe = new Image();
+    probe.onload = () => { ent.s = 'ok'; ent.url = cur; refreshOutfitUI(); };
+    probe.onerror = () => {
+        const next = nextImgUrl(cur);
+        if (next) { cur = next; _outfitUrlOwner.set(next, ent); probe.src = next; return; }
+        ent.s = 'fail';
+        refreshOutfitUI();
+    };
+    probe.src = cur;
+    return 'pending';
+}
+
+// 換裝網址：這裡能換裝、開關開著、該角色有鍵名、圖片確認可讀時才回傳，否則 null（呼叫端用原圖）
+function outfitUrl(name, field) {
+    const kind = outfitPlace;
+    if (!kind || !OUTFIT_CHAR_KEYS[name] || !outfitOnMap()[kind]) return null;
+    if (outfitAsset(name, field) !== 'ok') return null;
+    return _outfitCache.get(`${kind}/${OUTFIT_CHAR_KEYS[name]}/${field}`).url;
+}
+
+// 新建的 <img>：有換裝圖就用換裝圖，並記下原圖（讀不到時 error 監聽改回原圖）
+function outfitInitImg(el, outfit, normal) {
+    el.src = outfit || normal;
+    if (outfit) { el.dataset.normalSrc = normal; el.dataset.outfitSrc = outfit; }
+}
+// 已存在的 <img>：換成換裝圖或換回原圖
+function outfitSetImg(el, outfit, normal) {
+    if (outfit) {
+        if (el.dataset.outfitSrc === outfit) return;
+        el.dataset.outfitSrc = outfit; el.dataset.normalSrc = normal; el.src = outfit;
+    } else if (el.dataset.outfitSrc) {
+        delete el.dataset.outfitSrc; delete el.dataset.normalSrc; el.src = normal;
+    }
+}
+const outfitIsOn = () => !!(outfitPlace && outfitOnMap()[outfitPlace]);
+const outfitMapSig = () => _outfitMapIds.map(id => outfitUrl(id, 'map') || '').join('|');
+
+function outfitSetPlace(kind) {
+    if (kind === outfitPlace) return;
+    outfitPlace = kind;
+    refreshOutfitUI();
+}
+
+function toggleOutfit() {
+    const kind = outfitPlace;
+    if (!kind) return;
+    const o = outfitOnMap();
+    o[kind] = !o[kind];
+    try { _outfitTop.localStorage.setItem(OUTFIT_PREF_KEY, JSON.stringify(o)); } catch (e) { /* 不能存時只在這次有效 */ }
+    refreshOutfitUI();
+}
+
+// 地圖換裝鈕：outfitPlace 存在、且顯示中的隊伍角色至少一位的 map 是 ok
+function outfitRefreshMapBtn() {
+    const btn = document.querySelector('.party-btns .outfit-toggle');
+    if (!btn) return;
+    let show = false;
+    _outfitMapIds.forEach(id => { if (outfitAsset(id, 'map') === 'ok') show = true; });
+    btn.hidden = !show;
+    btn.classList.toggle('on', outfitIsOn());
+}
+
+// 隊伍頁換裝鈕：outfitPlace 存在、中心角色不是 p1、目前是「资料」分頁、該角色的 img 是 ok
+function outfitRefreshStatusBtn(data, isDataTab) {
+    const btn = document.querySelector('.outfit-toggle-status');
+    if (!btn) return;
+    let show = false;
+    if (outfitPlace && data && data.id !== 'p1' && isDataTab) show = outfitAsset(data.name, 'img') === 'ok';
+    btn.hidden = !show;
+    btn.classList.toggle('on', outfitIsOn());
+}
+
+// [換裝 1201] 換裝開著時，先讀好每位角色的大立繪（隊伍頁與家園角色面板用）和隊伍頁角色的頭像：
+// 切換角色、點家園角色時 outfitUrl 就拿得到換裝圖，不會先顯示原圖。
+// outfitAsset 有快取（同一張只請求一次），onload 再呼叫 refreshOutfitUI 時不會重複請求。換裝關著時不預載。
+function outfitPreloadParty() {
+    if (!outfitIsOn()) return;
+    Object.keys(OUTFIT_CHAR_KEYS).forEach(name => outfitAsset(name, 'img'));
+    activePartyData.forEach(c => { if (OUTFIT_CHAR_KEYS[c.name]) outfitAsset(c.name, 'face'); });
+}
+
+// 家園角色面板（開著時）：非 NSFW 的立繪跟著換裝；換裝鈕只在非 NSFW 且該角色的 img 讀得到時顯示。
+// 面板的 dataset：char＝角色名稱、nsfw＝'1'／'0'（XBX 讀到 NSFW 狀態之前沒有，此時不動立繪也不顯示鈕）
+function outfitRefreshHomePanel() {
+    const panel = document.querySelector('.home-char-panel');
+    if (!panel) return;
+    const name = panel.dataset.char, nsfw = panel.dataset.nsfw;
+    const data = charIdToData.get(charNameToId.get(name));
+    const portrait = panel.querySelector('.home-char-portrait');
+    if (nsfw === '0' && data && portrait) outfitSetImg(portrait, outfitUrl(name, 'img'), data.img);
+    const btn = panel.querySelector('.outfit-toggle-home');
+    if (btn) {
+        btn.hidden = !(outfitPlace && nsfw === '0' && outfitAsset(name, 'img') === 'ok');
+        btn.classList.toggle('on', outfitIsOn());
+    }
+}
+
+// 換裝狀態、outfitPlace 或圖片可用性改變時更新：地圖鈕與立繪、隊伍頁的鈕／頭像／大立繪、角色格狀選單、家園角色面板
+function refreshOutfitUI() {
+    try {
+        outfitPreloadParty();
+        // 地圖：簽名沒變就不重畫；立繪收縮中時不重畫（展開時會重畫）
+        if (_outfitMapIds.length && outfitMapSig() !== _outfitMapSig && state.lastPartyIds?.length
+            && !document.querySelector('.party-wrap')?.classList.contains('minimized')) {
+            renderParty(state.lastPartyIds);
+        }
+        outfitRefreshMapBtn();
+        // 隊伍頁：頭像輪播
+        const _cards = Array.from(stTrack?.children || []);   // 中心角色（XBX 沒有 currentStatusCharacterData，兩版都從頭像輪播取）
+        const data = charIdToData.get(_cards[_cards.length > 1 ? 1 : 0]?.dataset.id);
+        document.querySelectorAll('#faces-track .face-card').forEach(card => {
+            const d = activePartyData.find(p => p.id === card.dataset.id);
+            const im = card.querySelector('img');
+            if (d && im) outfitSetImg(im, outfitUrl(d.name, 'face'), d.face);
+        });
+        // 隊伍頁：大立繪（只在「资料」分頁）與鈕
+        const isDataTab = !!data && data.id !== 'p1' && !!document.getElementById('tab-m-data')?.classList.contains('active');
+        const tachie = document.getElementById('big-tachie');
+        if (isDataTab && tachie && document.getElementById('status-layer')?.classList.contains('active')) {
+            const o = outfitUrl(data.name, 'img');
+            swapTachie(tachie, data, o || data.img, o ? data.img : '');
+        }
+        outfitRefreshStatusBtn(data, isDataTab);
+        // 角色格狀選單（開著時）
+        if (document.getElementById('char-selector-layer')?.classList.contains('active')) {
+            document.querySelectorAll('#char-grid-content .char-grid-item').forEach((item, i) => {
+                const c = activePartyData[i], im = item.querySelector('img');
+                if (c && im) outfitSetImg(im, outfitUrl(c.name, 'face'), c.face || c.img);
+            });
+        }
+        outfitRefreshHomePanel();
+    } catch (e) { console.warn('[換裝] refreshOutfitUI 失敗:', e); }
+}
 
 // 任務、背包的背景（原本寫在 CSS，只有 imgchest）
 const UI_BG = {
@@ -8391,8 +9051,8 @@ async function renderCurrentMemberGallery() {
     let isStatProcessing = false;
 
     window.togglePartyState = async function(charName, isCurrentlyInParty) {
-    if (isGenerating) {
-        console.warn("生成中，禁止切換隊伍狀態");
+    if (varsLocked()) {
+        console.warn("生成中或小遊戲進行中，禁止切換隊伍狀態");
         return;
     }
 
@@ -8401,7 +9061,7 @@ async function renderCurrentMemberGallery() {
     try {
         document.body.style.cursor = 'wait';
 
-        await setVar(`世界.妈妈.${charName}.在队状态`, targetState);
+        await setVarFrontOp(`世界.妈妈.${charName}.在队状态`, targetState);   // 前端操作：MVU 重算本樓時保留
 
         if (typeof updateSelectionFromCenter === 'function') {
             await updateSelectionFromCenter(true);
@@ -8442,6 +9102,7 @@ async function renderCurrentMemberGallery() {
             activePartyData.push(...results.filter(r => r.ok).map(r => r.char));
         }
 
+        outfitPreloadParty();   // [換裝 1201] activePartyData 更新後預載（換裝開著時）
         renderFaces();
         // 將最後一個卡片移到最前面，使 p1 (玩家) 落在 index 1 的中心位置
         // 需要 >= 2 人才執行 (1人時 centerIndex=0 已正確; 2人或以上都需要旋轉)
@@ -8721,7 +9382,7 @@ async function renderCurrentMemberGallery() {
             // 輪播邏輯靠旋轉 DOM 順序運作，但頭像牆的排列由 flex order 鎖定，
             // 因此兩者互不干擾（桌面版用 CSS order:0 !important 整體忽略此值）。
             card.style.order = parseInt(String(char.id).replace(/\D/g, ''), 10) || 0;
-            const img = document.createElement('img'); img.src = char.face;
+            const img = document.createElement('img'); outfitInitImg(img, outfitUrl(char.name, 'face'), char.face);
             card.appendChild(img); stTrack.appendChild(card);
         });
     }
@@ -8758,8 +9419,8 @@ async function renderCurrentMemberGallery() {
     }
     
     window.addStat = async function(type) {
-    if (isGenerating) {
-        console.warn("生成中，禁止加點");
+    if (varsLocked()) {
+        console.warn("生成中或小遊戲進行中，禁止加點");
         return;
     }
     if (isStatProcessing) return;
@@ -8832,7 +9493,7 @@ async function renderCurrentMemberGallery() {
 
     // 換立繪：src 要 150ms 後才改（先淡出）。共用一個計時器，後來的呼叫取消先前還沒生效的換圖，避免舊的覆蓋新的
     let tachieSwapTimer = null;
-    function swapTachie(tachie, data, targetImg) {
+    function swapTachie(tachie, data, targetImg, normalSrc) {
         clearTimeout(tachieSwapTimer);
         if (tachie.src.includes(targetImg)) {
             tachie.classList.add('show');   // 被取消的那次可能已經移除 show
@@ -8841,6 +9502,7 @@ async function renderCurrentMemberGallery() {
         tachie.classList.remove('show');
         tachieSwapTimer = setTimeout(() => {
             applyMobileTachieShift(tachie, data);
+            if (normalSrc) tachie.dataset.normalSrc = normalSrc; else delete tachie.dataset.normalSrc;   // [換裝 1130] 換裝圖讀不到時改回原圖
             tachie.src = targetImg;
             tachie.onload = () => tachie.classList.add('show');
             if(tachie.complete) tachie.classList.add('show');
@@ -8879,9 +9541,11 @@ async function renderCurrentMemberGallery() {
         currentStatusCharacterData = data;
 
         const tachie = document.getElementById('big-tachie');
-        const targetImg = (tabName === 'm-data') ? data.img : data.imgDiff;
+        const _outfitImg = (tabName === 'm-data') ? outfitUrl(data.name, 'img') : null;
+        const targetImg = (tabName === 'm-data') ? (_outfitImg || data.img) : data.imgDiff;
 
-        if (tachie) swapTachie(tachie, data, targetImg);
+        if (tachie) swapTachie(tachie, data, targetImg, _outfitImg ? data.img : '');
+        outfitRefreshStatusBtn(data, tabName === 'm-data');
     }
 
     if (tabName === 'm-exp') {
@@ -8925,9 +9589,11 @@ if (data) {
 			
 			
             const isDiff = (data.id !== 'p1' && currentTab !== '资料');
-            const targetImg = isDiff ? data.imgDiff : data.img;
+            const _outfitImg = isDiff ? null : outfitUrl(data.name, 'img');
+            const targetImg = isDiff ? data.imgDiff : (_outfitImg || data.img);
 
-            swapTachie(tachie, data, targetImg);
+            swapTachie(tachie, data, targetImg, _outfitImg ? data.img : '');
+            outfitRefreshStatusBtn(data, !isDiff);
 
             const playerTabs = els.tabsPlayer;
     const memberTabs = els.tabsMember;
@@ -9340,8 +10006,8 @@ window.closeCG = function() {
 // === [新增] 刪除任務核心邏輯 ===
     window.deleteQuest = async function(questName, category, filter) {
         // 防呆：生成中禁止操作
-        if (isGenerating) {
-            console.warn("[RPG] 生成中，禁止刪除任務");
+        if (varsLocked()) {
+            console.warn("[RPG] 生成中或小遊戲進行中，禁止刪除任務");
             return;
         }
 
@@ -9547,8 +10213,8 @@ if (!ok) {
 // === [新增] 刪除物品核心邏輯 ===
     window.deleteItem = async function(itemName, category) {
         // 防呆：生成中禁止操作
-        if (isGenerating) {
-            console.warn("[RPG] 生成中，禁止刪除物品");
+        if (varsLocked()) {
+            console.warn("[RPG] 生成中或小遊戲進行中，禁止刪除物品");
             return;
         }
 
@@ -9618,39 +10284,492 @@ function extractStateContent(rawString) {
         .replace(/\[metacognition\][\s\S]*?\[\/metacognition\]/gi, '')
         .replace(/<check>[\s\S]*?<\/check>/gi, '');   // [分頁改版 1117] 也清除 <check></check>
     // 2. 提取標籤
-    const match = cleaned.match(/<JSONPatch>([\s\S]*?)<\/JSONPatch>/i);
-    return match ? match[1].trim() : null;
+    // [增量校正 20261201] MVU 的增量校正會在同一個 <UpdateVariable> 裡再接一段 <JSONPatch>，兩段都會執行；全部收集，用換行連接。
+    const matches = cleaned.match(/<JSONPatch>[\s\S]*?<\/JSONPatch>/gi);
+    if (!matches) return null;
+    return matches.map(function (m) { return m.replace(/^<JSONPatch>/i, '').replace(/<\/JSONPatch>$/i, '').trim(); }).join('\n');
+}
+
+// ── [變量列改版 20261201] MVU 專用：JSONPatch、重新解析、额外模型解析 ──
+// 最後一樓：沒有變量區域時顯示「未找到」；橫條與浮層有「重新解析」（觸發 MVU 的「重试额外模型解析」）。
+// 额外模型解析進行中也顯示「更新中」；MVU 靜默改寫樓層後，卡片自己讀聊天資料裡的原文再重畫（宿主不會重送）。
+// 重新解析等待中、或最後一樓的 MVU 解析進行中：varsLocked() 為真，會寫變量的操作暫停（.mvu-parsing 的鎖定樣式）。
+// [增量校正 20261201] 把文字切成頂層 JSON 值（[…] 或 {…}）；略過 JSON 字串（含跳脫字元）裡的括號。
+// 頂層出現空白以外的字元、括號不平衡、字串沒結束：回傳 null（掃描失敗）。
+function svxSplitJson(text) {
+    var parts = [], stack = [], start = -1, inStr = false, esc = false;
+    for (var i = 0; i < text.length; i++) {
+        var c = text[i];
+        if (inStr) {
+            if (esc) esc = false;
+            else if (c === '\\') esc = true;
+            else if (c === '"') inStr = false;
+            continue;
+        }
+        if (c === '"' && stack.length) { inStr = true; continue; }
+        if (c === '[' || c === '{') { if (!stack.length) start = i; stack.push(c === '[' ? ']' : '}'); continue; }
+        if (c === ']' || c === '}') {
+            if (!stack.length || stack.pop() !== c) return null;
+            if (!stack.length) parts.push(text.slice(start, i + 1));
+            continue;
+        }
+        if (!stack.length && !/\s/.test(c)) return null;
+    }
+    return stack.length || inStr ? null : parts;
+}
+// 兩段以上（原本的更新＋增量校正）：每段各自拆成一行一項，中間用「增量校正」小標題分開；只有一段或掃描失敗時照舊。
+function svxParse(text) {
+    var parts = svxSplitJson(text);
+    if (!parts || parts.length < 2) return svxOpList(text);
+    var lists = parts.map(svxOpList);
+    if (lists.some(function (l) { return !l; })) return null;
+    return {
+        count: lists.reduce(function (n, l) { return n + l.count; }, 0),
+        html: lists.map(function (l) { return l.html; }).join('<div class="svx-fix">增量校正</div>')
+    };
+}
+function svxLiveFound(str) { return /<JSONPatch>/i.test(str); }
+var svxWasGenerating = false; // 這次生成是串流中的生成（生成結束時用來開始等待额外模型解析）
+// 生成中每次收到原文：只有串流中的生成才算（宿主載入舊樓層時也會短暫進入生成中，不算）。
+function svxOnGenChunk() {
+    if (svxWasGenerating || !window.RPG_IS_STREAMING) return;
+    svxWasGenerating = true;
+    if (svxRetry !== null) svxEndRetry();   // 新的生成開始：不再等重新解析
+    svxClearRepair();   // [增量校正 20261201] 新的生成開始：不再等增量校正
+    svxSetFailed(false);
+    svxAwaitUntil = 0;
+}
+// updateStateViewer 每次都呼叫：生成剛結束時，额外模型解析還沒開始的空檔也算「更新中」（MVU 關閉自動請求時不等）。
+function svxOnUpdate() {
+    if (!svxWasGenerating) return;
+    svxWasGenerating = false;
+    if (svxMvuMode() !== SVX_PLOT_ONLY && svxMvuAutoRequest()) svxAwaitUntil = Date.now() + SVX_AWAIT_MS;
+}
+// varsLocked() 用：重新解析等待中，或最後一樓的 MVU 解析進行中。
+function svxVarsBusy() { return svxRetry !== null || (svxIsLatest() && svxMvuAnalyzing()); }
+var SVX_RETRY_BUTTON = '重试额外模型解析';   // 必須和 MVU 腳本的按鈕名稱完全相同（簡體）
+var SVX_REPAIR_BUTTON = '增量校正额外模型解析';   // [增量校正 20261201] MVU 11.1.12 起才有；舊版沒有這個按鈕
+var SVX_PLOT_ONLY = '随AI输出';              // 必須和 MVU 的設定值完全相同（簡體）
+var SVX_POLL_MS = 500, SVX_IDLE_POLL_MS = 2000, SVX_AWAIT_MS = 4000;
+// 送出後 MVU 沒在 START 內開始解析：當作沒有接受。MVU 失敗重試時會開關多次解析中狀態，關閉滿 GAP 才當作結束。
+var SVX_RETRY_START_MS = 5000, SVX_RETRY_GAP_MS = 2000, SVX_RETRY_TIMEOUT_MS = 120000, SVX_FAILED_WATCH_MS = 30000;
+var svxRetry = null;          // 等待中的重新解析：{ sentAt, seen, offAt, timer }
+// [增量校正 20261201] 送出後等 MVU 改寫樓層：{ raw: 送出時（或最近一次）的聊天原文, until: 輪詢到什麼時候 }。
+// 輸入校正方向、預覽確認都在酒館主頁，玩家取消時沒有事件，所以只輪詢一段時間。
+var SVX_REPAIR_WATCH_MS = 180000, SVX_REPAIR_EXTEND_MS = 30000;
+var svxRepair = null;
+var svxConfirmMode = 'retry';   // 確認區現在問的是 'retry'（重新解析）還是 'repair'（增量校正）
+var svxAwaitUntil = 0, svxPollTimer = null, svxFailedChat = null, svxFailedAt = 0, svxNoScriptTimer = null;
+var svxLastChat = null;       // 上次讀到的聊天資料原文（只在它改變時補讀，避免宿主送的文字和聊天資料不同時一直重讀）
+
+function svxCtx() { try { return topWindow.SillyTavern?.getContext?.() || null; } catch (_) { return null; } }
+function svxFloor() { var id = window.RPG_MESSAGE_ID; return id === null || id === undefined || id === '' ? null : Number(id); }
+// 這張卡片是聊天的最後一樓（MVU 只重試最後一樓）；第 0 樓是開場白，不算。
+function svxIsLatest() {
+    var ctx = svxCtx(), floor = svxFloor();
+    return !!(ctx && Array.isArray(ctx.chat) && floor !== null && floor > 0 && floor === ctx.chat.length - 1);
+}
+function svxCanRetry() { return svxIsLatest() && !!(state.rawText && String(state.rawText).trim()); }
+// 聊天資料裡這一樓現在的原文（MVU 用 refresh:'none' 改寫，卡片手上的 state.rawMessage 可能是舊的）。
+function svxChatRaw() {
+    var ctx = svxCtx(), floor = svxFloor();
+    try { var mes = ctx && floor !== null ? ctx.chat[floor]?.mes : null; return typeof mes === 'string' ? mes : null; } catch (_) { return null; }
+}
+function svxMvuSettings() {
+    var ctx = svxCtx();
+    var s = ctx && ctx.extensionSettings;
+    if (!s || typeof s !== 'object') return null;
+    return s.mvu_settings && typeof s.mvu_settings === 'object' ? s.mvu_settings : {};
+}
+// MVU 沒存過設定時用預設值「随AI输出」；讀不到酒館設定時回傳 null（照常送出，由 MVU 自己提示）。
+function svxMvuMode() {
+    var s = svxMvuSettings();
+    if (!s) return null;
+    return typeof s['更新方式'] === 'string' ? s['更新方式'] : SVX_PLOT_ONLY;
+}
+function svxMvuAutoRequest() { var c = (svxMvuSettings() || {})['额外模型解析配置']; return !(c && c['启用自动请求'] === false); }
+function svxMvuAnalyzing() {
+    try { var mvu = topWindow.Mvu; return !!(mvu && typeof mvu.isDuringExtraAnalysis === 'function' && mvu.isDuringExtraAnalysis()); } catch (_) { return false; }
+}
+// 1. 在酒館主頁面找酒館助手的腳本 iframe（TH-script--）：按鈕清單有這個按鈕（name）的就是 MVU，用它的 getButtonEvent／eventEmit。
+//    [增量校正 20261201] name 可以是 SVX_RETRY_BUTTON 或 SVX_REPAIR_BUTTON。
+// 2. 找不到時查「已啟用的腳本按鈕」名單（只列出設為顯示的按鈕）。
+function svxMvuTarget(name) {
+    var frames = [];
+    try { frames = Array.prototype.slice.call(topWindow.document.querySelectorAll('iframe[id^="TH-script--"]')); } catch (_) {}
+    for (var f = 0; f < frames.length; f++) {
+        try {
+            var w = frames[f].contentWindow;
+            if (!w || typeof w.getScriptButtons !== 'function' || typeof w.getButtonEvent !== 'function' || typeof w.eventEmit !== 'function') continue;
+            if (!(w.getScriptButtons() || []).some(function (b) { return b && b.name === name; })) continue;
+            return { emit: w.eventEmit.bind(w), event: w.getButtonEvent(name) };
+        } catch (_) {}
+    }
+    try {
+        var helper = topWindow.TavernHelper;
+        var map = helper && typeof helper.getAllEnabledScriptButtons === 'function' ? helper.getAllEnabledScriptButtons() : null;
+        for (var id in map || {}) {
+            var list = Array.isArray(map[id]) ? map[id] : [];
+            for (var i = 0; i < list.length; i++) if (list[i] && list[i].button_name === name) return { emit: helper.eventEmit.bind(helper), event: list[i].button_id };
+        }
+    } catch (_) {}
+    return null;
+}
+// 额外模型解析進行中（或生成剛結束、等它開始的空檔），而且最後一樓還沒有變量區域。
+function svxExtraLive() {
+    if (isGenerating || !svxIsLatest() || svxContent) return false;
+    return svxMvuAnalyzing() || Date.now() < svxAwaitUntil;
+}
+// 聊天資料裡這一樓的原文改變了（MVU 靜默改寫）：用新原文重畫正文、變量列，並重讀變量。
+// MVU 解析進行中不做（重讀變量可能寫入，會和 MVU 互相覆蓋）。force：重新解析成功後一定重讀（結果和舊的相同時原文不變，但變量重算過）。
+function svxReconcile(force) {
+    if (isGenerating || svxMvuAnalyzing()) return;
+    var chat = svxChatRaw();
+    if (chat === null) return;
+    var changed = svxLastChat !== null && chat !== svxLastChat;
+    svxLastChat = chat;
+    if (!force && (!changed || chat === state.rawMessage)) return;
+    if (typeof window.updateTemplateVariables === 'function') window.updateTemplateVariables(chat, { rerender: true });
+    if (typeof window.RPG_FORCE_REFRESH_FROM_VARIABLES === 'function') window.RPG_FORCE_REFRESH_FROM_VARIABLES(chat);
+}
+// 只在最後一樓、而且「等待重新解析／剛失敗／更新中／沒有變量區域」時讀；沒有變量區域時放慢到 2 秒一次。
+function svxWatch() {
+    clearTimeout(svxPollTimer); svxPollTimer = null;
+    if (isGenerating) return;   // 生成結束時 updateStateViewer 會再呼叫
+    if (!svxIsLatest() || svxMvuMode() === SVX_PLOT_ONLY) { if (svxRetry !== null) svxEndRetry(); svxClearRepair(); svxRender(); return; }
+    svxCheckRetry();
+    svxCheckFailed();
+    svxCheckRepair();   // [增量校正 20261201]
+    svxReconcile();
+    svxRender();
+    var failedWatch = svxFailedChat !== null && Date.now() - svxFailedAt < SVX_FAILED_WATCH_MS;
+    var busy = svxRetry !== null || svxRepair !== null || failedWatch || svxExtraLive();
+    if (busy || !svxContent) svxPollTimer = setTimeout(svxWatch, busy ? SVX_POLL_MS : SVX_IDLE_POLL_MS);
+}
+function svxEndRetry() {
+    if (svxRetry && svxRetry.timer) clearTimeout(svxRetry.timer);
+    svxRetry = null;
+    svxState('is-retrying', false);
+}
+// MVU 的順序：靜默刪掉舊的變量區域 → 開啟解析中 → 請求 → 關閉解析中 → 靜默接上新區域。
+// 失敗沒有事件，所以看解析中狀態：開過又關閉滿 GAP，或 START 內一直沒開，就結束等待。
+function svxCheckRetry() {
+    if (svxRetry === null) return;
+    var now = Date.now();
+    if (svxMvuAnalyzing()) { svxRetry.seen = true; svxRetry.offAt = 0; return; }
+    if (!svxRetry.seen) { if (now - svxRetry.sentAt < SVX_RETRY_START_MS) return; }
+    else {
+        if (!svxRetry.offAt) svxRetry.offAt = now;
+        if (now - svxRetry.offAt < SVX_RETRY_GAP_MS) return;
+    }
+    svxSettleRetry();
+}
+// 結束等待：MVU 有開始解析，而且聊天資料裡這一樓現在有變量區域，就是成功（新結果和舊的相同也算）；否則是失敗。
+function svxSettleRetry() {
+    var seen = svxRetry && svxRetry.seen, chat = svxChatRaw();
+    var failed = !seen || chat === null || extractStateContent(chat) === null;
+    svxEndRetry();
+    svxSetFailed(failed, chat);
+    svxReconcile(!failed);
+    svxRender();
+}
+function svxSetFailed(on, chat) {
+    svxFailedChat = on ? (chat == null ? '' : chat) : null;
+    svxFailedAt = on ? Date.now() : 0;
+    svxState('is-failed', on);
+}
+// 保險：判定失敗之後，這一樓的原文改變、而且有變量區域（MVU 晚一點才寫回），就清掉失敗提示。
+function svxCheckFailed() {
+    if (svxFailedChat === null) return;
+    var chat = svxChatRaw();
+    if (chat !== null && chat !== svxFailedChat && extractStateContent(chat) !== null) svxSetFailed(false);
+}
+// [增量校正 20261201] 清掉等待中的增量校正與「已送出」提示。
+function svxClearRepair() {
+    svxRepair = null;
+    svxState('is-repair-sent', false);
+}
+// [增量校正 20261201] 等待增量校正的結果。MVU 套用時靜默改寫樓層（宿主不會重送原文），所以讀聊天資料裡的原文：
+// 原文改變就是已套用（或撤銷），收起「已送出」提示，之後的重畫交給 svxReconcile()；再多看一段時間接住 12 秒內的撤銷。
+// 玩家在酒館視窗取消時沒有事件，所以只看一段時間；MVU 解析中會延長。
+function svxCheckRepair() {
+    if (svxRepair === null) return;
+    var now = Date.now(), chat = svxChatRaw();
+    if (svxMvuAnalyzing()) svxRepair.until = Math.max(svxRepair.until, now + SVX_REPAIR_EXTEND_MS);
+    if (chat !== null && chat !== svxRepair.raw) {
+        svxRepair.raw = chat;
+        svxRepair.until = Math.max(svxRepair.until, now + SVX_REPAIR_EXTEND_MS);
+        svxState('is-repair-sent', false);
+    }
+    if (now >= svxRepair.until) svxClearRepair();
+}
+function svxShowNoScript() {
+    svxState('is-no-script', true);
+    clearTimeout(svxNoScriptTimer);
+    svxNoScriptTimer = setTimeout(function () { svxState('is-no-script', false); }, 8000);
+    svxRevealBottom();
+}
+function svxRunAction(action) {
+    if (action === 'ask' || action === 'ask-repair') {
+        // 「重新解析」「增量校正」：打開浮層，直接顯示確認（文字與主按鈕依 svxConfirmMode，見 svxRender）。
+        svxConfirmMode = action === 'ask' ? 'retry' : 'repair';
+        if (!svxHas('is-open')) svxSetOpen(true);
+        svxState('is-no-script', false);
+        svxState('is-plot-only', false);
+        svxState('is-repair-sent', false);
+        svxState('is-repair-old', false);
+        svxSetFailed(false);
+        svxRender();
+        svxState('is-confirm', true);
+        svxRevealBottom();
+    } else if (action === 'cancel') {
+        svxState('is-confirm', false);
+    } else if (action === 'retry') {
+        svxState('is-confirm', false);
+        // 送出前再確認一次：可能已有新樓層或新的生成。
+        if (isGenerating || !svxCanRetry()) { svxRender(); return; }
+        var target = svxMvuTarget(SVX_RETRY_BUTTON);
+        if (!target) { svxShowNoScript(); return; }
+        // 每次按下都重新讀設定：玩家改用额外模型解析後，再按一次就能送出。
+        if (svxMvuMode() === SVX_PLOT_ONLY) { svxState('is-plot-only', true); svxRevealBottom(); return; }
+        svxClearRepair();   // [增量校正 20261201] 重新解析會整段重寫，不再等增量校正
+        svxRetry = { sentAt: Date.now(), seen: false, offAt: 0, timer: setTimeout(function () { if (svxRetry !== null) svxSettleRetry(); }, SVX_RETRY_TIMEOUT_MS) };
+        svxState('is-retrying', true);
+        try { target.emit(target.event); } catch (err) { svxEndRetry(); console.error('[RPG] MVU 重新解析送出失敗', err); return; }
+        svxWatch();
+    } else if (action === 'repair') {
+        // [增量校正 20261201] 輸入校正方向、預覽確認、成功與撤銷提示都由 MVU 在酒館主頁顯示；卡片只等聊天原文改變。
+        svxState('is-confirm', false);
+        if (isGenerating || !svxCanRetry() || !svxContent) { svxRender(); return; }
+        var rTarget = svxMvuTarget(SVX_REPAIR_BUTTON);
+        if (!rTarget) {
+            // 找得到「重试额外模型解析」卻沒有「增量校正额外模型解析」：MVU 是舊版。
+            if (svxMvuTarget(SVX_RETRY_BUTTON)) { svxState('is-repair-old', true); svxRevealBottom(); }
+            else svxShowNoScript();
+            return;
+        }
+        if (svxMvuMode() === SVX_PLOT_ONLY) { svxState('is-plot-only', true); svxRevealBottom(); return; }
+        svxRepair = { raw: svxChatRaw(), until: Date.now() + SVX_REPAIR_WATCH_MS };
+        svxSetFailed(false);
+        svxState('is-repair-sent', true);
+        svxRevealBottom();
+        try { rTarget.emit(rTarget.event); } catch (err) {
+            svxClearRepair();
+            console.error('[RPG] MVU 增量校正送出失敗', err);
+            return;
+        }
+        svxWatch();
+    }
+}
+
+function svxSyncLock() {
+    var root = document.querySelector('.rpg-v7-root');
+    if (root) root.classList.toggle('mvu-parsing', svxVarsBusy());
+}
+
+// ── [變量列改版 20261201] 共用部分（MVU／XBX 相同；版本專用的部分在上面）──
+// 1. 變量區域拆成一行一項（操作標記、路徑、新值；svxParse 由版本專用部分提供）；看不懂時顯示原文。
+// 2. 橫條右側顯示項數（N 项／无变动／原文；MVU 另有未找到／解析失败）。
+// 3. 展開改用浮層，從變量列往上蓋，最高到紙張頂端；卡片高度不變（不呼叫 requestParentResize）。
+// 4. 生成中寫到變量區域的開頭標籤時，橫條改成「更新中」（svxLiveCheck，由 _processRawContent 呼叫）。
+// 卡片的介面文字照主檔用簡體。版面與預覽見 Preview/state-viewer/。
+
+// JSONPatch 的操作（含 MVU 擴充的 insert、delta）用一個字標示。
+var SVX_OPS = { replace: '改', add: '增', insert: '增', remove: '删', delta: '±', move: '移', copy: '复', test: '验' };
+var svxLiveSeen = false;      // 這次生成已經寫到 <JSONPatch>（生成結束時 updateStateViewer 清除）
+var svxContent = null;        // 目前顯示的變量區域內容（null＝沒有變量區域）
+
+function svxEsc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+}
+function svxPathHtml(path) {
+    var parts = String(path == null ? '' : path).replace(/^\//, '').split('/').filter(Boolean).map(function (part) {
+        return part.replace(/~1/g, '/').replace(/~0/g, '~');
+    });
+    if (!parts.length) return '<span class="svx-key">（全部）</span>';
+    return parts.map(function (part, i) {
+        if (part === '-' && i === parts.length - 1) part = '（末尾）';   // JSONPatch 的 - 表示加到清單最後
+        return '<span' + (i === parts.length - 1 ? ' class="svx-key"' : '') + '>' + svxEsc(part) + '</span>';
+    }).join('<span class="svx-sep" aria-hidden="true">›</span>');
+}
+// 只有一層、值都是文字或數字的物件和陣列，改寫成「名稱：值」；其他照 JSON 顯示。
+function svxPlain(value) {
+    var scalar = function (item) { return item === null || ['string', 'number', 'boolean'].indexOf(typeof item) >= 0; };
+    if (Array.isArray(value) && value.length && value.every(scalar)) return value.join('、');
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+        var keys = Object.keys(value);
+        if (keys.length && keys.every(function (k) { return scalar(value[k]); })) return keys.map(function (k) { return k + '：' + value[k]; }).join('，');
+    }
+    return JSON.stringify(value);
+}
+function svxValueHtml(op, name) {
+    if (name === 'remove') return '<div class="svx-val is-none">删除这一项</div>';
+    if (name === 'move' || name === 'copy') return '<div class="svx-val is-none">来自 ' + svxPathHtml(op.from) + '</div>';
+    var value = op.value, cls = '';
+    if (value === undefined) return '<div class="svx-val is-none">（没有值）</div>';
+    if (name === 'delta' && typeof value === 'number') { cls = value > 0 ? ' is-up' : value < 0 ? ' is-down' : ''; value = (value > 0 ? '+' : '') + value; }
+    else if (value === '') value = '（空字符串）';
+    else if (typeof value !== 'string') value = svxPlain(value);
+    return '<div class="svx-val' + cls + '">' + svxEsc(String(value)) + '</div>';
+}
+// MVU：內容是 JSONPatch 陣列時拆成一行一項；不是時回傳 null（改顯示原文）。
+function svxOpList(text) {
+    var ops;
+    try { ops = JSON.parse(text); } catch (_) { return null; }
+    if (ops && !Array.isArray(ops)) ops = [ops];
+    if (!Array.isArray(ops) || !ops.every(function (op) { return op && typeof op === 'object' && typeof op.op === 'string'; })) return null;
+    return { count: ops.length, html: ops.map(function (op) {
+        var name = op.op.toLowerCase();
+        // 角色卡的 move 寫法是 from／to（標準 JSONPatch 是 from／path），兩種都收。
+        var path = (name === 'move' || name === 'copy') && op.path == null ? op.to : op.path;
+        return '<div class="svx-op" data-op="' + svxEsc(name).replace(/"/g, '') + '"><span class="svx-tag" title="' + svxEsc(op.op) + '">' +
+            (SVX_OPS[name] || '·') + '</span><div class="svx-path">' + svxPathHtml(path) + '</div>' + svxValueHtml(op, name) + '</div>';
+    }).join('') };
+}
+
+function svxEls() {
+    return {
+        panel: document.getElementById('state-viewer-panel'),
+        toggle: document.querySelector('#state-viewer-panel .state-viewer-toggle'),
+        pill: document.getElementById('svx-pill'),
+        popPill: document.getElementById('svx-pop-pill'),
+        pop: document.getElementById('state-viewer-pop'),
+        body: document.getElementById('state-viewer-body'),
+    };
+}
+function svxSetPill(e, text, kind) {
+    [e.pill, e.popPill].forEach(function (p) {
+        if (!p) return;
+        if (p.textContent !== text) p.textContent = text;
+        p.classList.toggle('is-plain', kind === 'plain');
+        p.classList.toggle('is-missing', kind === 'missing');
+    });
+}
+function svxState(name, on) { var p = document.getElementById('state-viewer-panel'); if (p) p.classList.toggle(name, !!on); }
+function svxHas(name) { var p = document.getElementById('state-viewer-panel'); return !!(p && p.classList.contains(name)); }
+function svxSetOpen(open) {
+    var e = svxEls();
+    if (!e.panel) return;
+    if (open) {
+        // 浮層最高到紙張頂端（不蓋到地圖）；空間太小時至少 140px。
+        var root = e.panel.closest('.rpg-v7-root');
+        var top = root && (root.querySelector('.mvu-paper-space') || root.querySelector('.text-area'));
+        var avail = e.panel.getBoundingClientRect().top - (top ? top.getBoundingClientRect().top : 0) - 12;
+        e.pop.style.setProperty('--svx-max', Math.max(140, Math.round(avail)) + 'px');
+    }
+    e.panel.classList.toggle('is-open', !!open);
+    if (e.toggle) e.toggle.setAttribute('aria-expanded', String(!!open));
+    // [增量校正 20261201] 關閉浮層也清掉增量校正的提示（輪詢繼續，svxRepair 不清）。
+    if (!open) { svxState('is-confirm', false); svxState('is-no-script', false); svxState('is-plot-only', false); svxState('is-repair-old', false); svxState('is-repair-sent', false); }
+}
+// 提示在浮層底部；出現時把浮層捲到底。
+function svxRevealBottom() {
+    requestAnimationFrame(function () { var pop = document.getElementById('state-viewer-pop'); if (pop) pop.scrollTop = pop.scrollHeight; });
+}
+
+// ── 畫面：依目前狀態決定橫條與浮層的內容 ──
+function svxRender() {
+    var e = svxEls();
+    if (!e.panel || !e.body) return;
+    var wasVisible = e.panel.style.display !== 'none';
+    var canRetry = svxCanRetry();
+    // 重新解析送出後、MVU 開始解析前，浮層留著顯示「等待」；MVU 開始後才改成「更新中」。
+    var live = svxLiveSeen || svxExtraLive() || !!(svxRetry && svxRetry.seen);
+    e.panel.classList.toggle('is-live', live);
+    e.panel.classList.toggle('can-retry', canRetry && !live);
+    e.panel.classList.toggle('can-repair', canRetry && !live && !!svxContent);   // [增量校正 20261201] 要有變量區域才能增量校正
+    var content = svxContent, show = true, html;
+    if (live) {
+        svxSetOpen(false);
+        svxSetPill(e, '更新中', 'live');
+    } else if (content) {
+        var list = svxParse(content);
+        svxSetPill(e, svxHas('is-failed') ? '解析失败' : list ? (list.count ? list.count + ' 项' : '无变动') : '原文',
+            svxHas('is-failed') ? 'missing' : (!list || !list.count) ? 'plain' : '');
+        html = list ? '<div class="svx-body">' + list.html + '</div>' : '<div class="svx-body"><pre class="svx-raw">' + svxEsc(content) + '</pre></div>';
+    } else if (canRetry) {
+        // 最後一樓沒有變量區域（AI 漏寫，或 MVU 解析失敗）：顯示「未找到」，浮層裡可以重新解析。
+        svxSetPill(e, svxHas('is-failed') ? '解析失败' : '未找到', 'missing');
+        html = '<p class="svx-empty">这一楼的原文里没有变量更新区域。</p>';
+    } else {
+        show = false;
+    }
+    if (html !== undefined && e.body.__svxHtml !== html) { e.body.innerHTML = html; e.body.__svxHtml = html; }
+    var confirm = document.getElementById('svx-confirm-text');
+    if (confirm) {
+        // [增量校正 20261201] 確認文字與主按鈕依 svxConfirmMode：retry（重新解析）或 repair（增量校正）。
+        var repair = svxConfirmMode === 'repair';
+        var text = repair
+            ? '增量校正后，本楼的部分操作可能会回滚。'
+            : '重新解析后，本楼的部分操作可能会回滚。';
+        if (confirm.textContent !== text) confirm.textContent = text;
+        var go = document.getElementById('svx-confirm-go');
+        if (go) {
+            var label = repair ? '增量校正' : '重新解析';
+            if (go.textContent !== label) go.textContent = label;
+            go.dataset.svxAction = repair ? 'repair' : 'retry';
+        }
+    }
+    if (!show) svxSetOpen(false);
+    svxSyncLock();
+    e.panel.style.display = show ? 'block' : 'none';
+    // 只有橫條出現／消失時改變卡片高度；開關浮層不改高度。
+    if (wasVisible !== show) requestParentResize();
 }
 
 function updateStateViewer(content) {
-    const panel = document.getElementById('state-viewer-panel');
-    const body  = document.getElementById('state-viewer-body');
-    if (!panel || !body) return;
-    const wasVisible = panel.style.display !== 'none';
-    if (content) {
-        if (body.textContent !== content) {
-            body.textContent = content;
-        }
-        panel.style.display = 'block';
-    } else {
-        panel.style.display = 'none';
-    }
-    // [修復] 面板顯示/隱藏後通知父層重算 iframe 高度
-    const isVisible = panel.style.display !== 'none';
-    if (wasVisible !== isVisible) {
-        requestParentResize();
-    }
+    svxContent = content || null;   // 空的變量區域和沒有變量區域一樣處理
+    svxLiveSeen = false;
+    svxOnUpdate();
+    svxRender();
+    svxWatch();
 }
 
-window.toggleStateViewer = function() {
-    const body  = document.getElementById('state-viewer-body');
-    const arrow = document.getElementById('state-viewer-arrow');
-    if (!body) return;
-    const isNowOpen = body.classList.toggle('expanded');
-    if (arrow) arrow.classList.toggle('open', isNowOpen);
-    // [修復] 展開/收起後通知父層重算 iframe 高度
-    requestParentResize();
+// 生成中：原文（去掉思考、<check>；還沒寫完的這類區塊從開頭截掉）已寫到變量區域的開頭標籤（svxLiveFound）時，橫條改成「更新中」。
+function svxLiveCheck(rawString) {
+    svxOnGenChunk();
+    if (svxLiveSeen) return;
+    var str = String(rawString || '')
+        .replace(/<(thinking|think|check)>[\s\S]*?<\/\1>/gi, '')
+        .replace(/\[metacognition\][\s\S]*?\[\/metacognition\]/gi, '');
+    var open = str.search(/<(?:thinking|think|check)>|\[metacognition\]/i);
+    if (open >= 0) str = str.slice(0, open);
+    if (!svxLiveFound(str)) return;
+    svxLiveSeen = true;
+    var e = svxEls();
+    if (!e.panel) return;
+    svxSetOpen(false);
+    e.panel.classList.add('is-live');
+    e.panel.classList.remove('can-retry');
+    svxSetPill(e, '更新中', 'live');
+    if (e.panel.style.display === 'none') { e.panel.style.display = 'block'; requestParentResize(); }
+}
+
+window.toggleStateViewer = function () {
+    var e = svxEls();
+    if (!e.panel || e.panel.classList.contains('is-live')) return;
+    if (document.querySelector('.rpg-v7-root.generating')) return;
+    svxSetOpen(!e.panel.classList.contains('is-open'));
 };
+(function () {
+    var e = svxEls();
+    if (!e.panel) return;
+    e.panel.addEventListener('click', function (ev) {
+        var btn = ev.target.closest && ev.target.closest('[data-svx-action]');
+        if (!btn || !e.panel.contains(btn) || btn.disabled) return;
+        var action = btn.dataset.svxAction;
+        if (action === 'close') { svxSetOpen(false); if (e.toggle) e.toggle.focus(); }
+        else svxRunAction(action);
+    });
+    // 點浮層與橫條以外的地方、按 Esc：關閉。
+    document.addEventListener('pointerdown', function (ev) {
+        if (e.panel.classList.contains('is-open') && !e.panel.contains(ev.target)) svxSetOpen(false);
+    }, true);
+    document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && e.panel.classList.contains('is-open')) { svxSetOpen(false); if (e.toggle) e.toggle.focus(); }
+    });
+    try { _rpgLifetime.signal.addEventListener('abort', function () { clearTimeout(svxPollTimer); if (svxRetry) clearTimeout(svxRetry.timer); }, { once: true }); } catch (_) {}
+})();
 
 
     // ==========================================
@@ -9992,6 +11111,12 @@ if (typeof window.setLayout === 'function') {
     const PLUG_BREAK_HTML = '<p class="rpg-scene-break" role="separator"></p>';
     const PLUG_BREAK_LINE = /^(?:－{2,}|-{3,})$/;
     const plugGenerating = () => isGenerating || _stGenActive;
+    // [等圖 1201] 小白X 等待用的時間常數（毫秒／次數），集中在這裡。
+    const PLUG_LATE_MAX_TRIES = 30;                       // 等小白X 載入完成（ready）：每秒一次，最多 30 次
+    const PLUG_FB_NONE_DELAYS = [500, 1500, 3000, 6000];  // 圖庫沒有紀錄（none）：第 1~4 次重試的間隔，用完就顯示失敗
+    const PLUG_FB_WAIT_DELAYS = [1000, 2000, 3000, 5000]; // 圖庫紀錄在排隊／生成中（waiting）：前 4 次重試的間隔
+    const PLUG_FB_WAIT_STEP = 5000;                       // waiting 之後每 5 秒查一次
+    const PLUG_FB_WAIT_MAX = 10 * 60 * 1000;              // waiting 的截止時間：紀錄時間戳 + 10 分鐘（超過就顯示失敗）
 
     function plugCtx() {
         try { return topWindow.SillyTavern?.getContext?.() || null; } catch (e) { return null; }
@@ -10225,10 +11350,21 @@ if (typeof window.setLayout === 'function') {
             console.warn('[RPG] 小白X圖卡掛載失敗', e);
         }
     }
+    // [等圖 1201] 小白X 有沒有可能等到就緒：酒館在所有擴充功能載入完才開聊天，所以 iframe 渲染時 xiaobaixDraw 不存在＝永遠不會有；
+    // 舊版（沒有 mountMessageImages）、繪圖功能關閉（enabled === false）、getStatus 壞掉也不用等。只有「已安裝、功能開著、還沒 ready」才等。
+    function plugXbMayArrive() {
+        try {
+            const draw = topWindow.xiaobaixDraw;
+            if (!draw || typeof draw.mountMessageImages !== 'function') return false;
+            const status = draw.getStatus?.();
+            return !!status && typeof status === 'object' && status.enabled !== false;
+        } catch (e) { return false; }
+    }
     // 小白X 比主檔晚載入：文字裡有它的標記又還沒就緒時，每秒看一次，就緒後整頁重畫（改成錨點並掛載）。
+    // 每次 tick 都重新判斷 plugXbMayArrive；等不到就不再排下一次。
     function plugArmLate() {
         clearTimeout(_PLUG.lateTimer);
-        if (plugXbDraw() || !_PLUG_LATE_RE.test(state.rawText || '') || _PLUG.lateTries >= 120) return;
+        if (plugXbDraw() || !_PLUG_LATE_RE.test(state.rawText || '') || _PLUG.lateTries >= PLUG_LATE_MAX_TRIES || !plugXbMayArrive()) return;
         _PLUG.lateTimer = setTimeout(() => {
             _PLUG.lateTries++;
             if (plugAborted()) return;
@@ -10247,19 +11383,21 @@ if (typeof window.setLayout === 'function') {
         if (!raw) return null;
         return /^data:[^;]+;base64,/i.test(raw) ? raw : 'data:image/png;base64,' + raw;
     }
+    // [等圖 1201] 回傳 {status, url, ts}：ok（有網址）、waiting（最新一筆在排隊／生成中，ts＝它的時間戳）、failed（最新一筆失敗）、
+    // none（沒有紀錄、其他狀態、資料庫打不開或逾時）。
     function plugLwbLookup(slotId, signal) {
         return new Promise((resolve) => {
             let db = null, tx = null, finished = false, timeout = null;
-            const finish = (value) => {
+            const finish = (value, abortTx) => {
                 if (finished) return;
                 finished = true;
                 clearTimeout(timeout);
                 signal?.removeEventListener('abort', cancel);
-                if (value === null) { try { tx?.abort(); } catch (e) {} }
+                if (abortTx) { try { tx?.abort(); } catch (e) {} }
                 try { db?.close(); } catch (e) {}
                 resolve(value);
             };
-            const cancel = () => finish(null);
+            const cancel = () => finish({ status: 'none' }, true);
             if (!slotId || signal?.aborted) { cancel(); return; }
             signal?.addEventListener('abort', cancel, { once: true });
             timeout = setTimeout(cancel, 15000);
@@ -10287,9 +11425,16 @@ if (typeof window.setLayout === 'function') {
                         tx.oncomplete = () => {
                             if (finished) return;
                             records.sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
-                            const selected = records.find((record) => record.imgId === selectedImgId);
+                            const selected = records.find((record) => record.imgId === selectedImgId && plugLwbPreviewUrl(record));
                             const preview = selected || records.find((record) => plugLwbPreviewUrl(record));
-                            finish(plugLwbPreviewUrl(preview));
+                            const url = plugLwbPreviewUrl(preview);
+                            if (url) { finish({ status: 'ok', url }); return; }
+                            // 沒有可用網址：看最新一筆（records 已依時間戳由新到舊排序）
+                            const latest = records[0];
+                            const st = latest?.status;
+                            if (st === 'pending' || st === 'unknown') finish({ status: 'waiting', ts: Number(latest.timestamp) || 0 });
+                            else if (st === 'failed') finish({ status: 'failed' });
+                            else finish({ status: 'none' });
                         };
                         if (hasSelections) {
                             const selection = tx.objectStore('selections').get(slotId);
@@ -10329,15 +11474,17 @@ if (typeof window.setLayout === 'function') {
         });
     }
     async function plugXbFallbackUrl(slotId) {
-        if (!slotId) return null;
+        if (!slotId) return { status: 'none' };
         try {
             const esc = (topWindow.CSS || CSS).escape(String(slotId));
             const doc = topWindow.document;
             const widget = doc.querySelector('.xb-nd-img[data-slot-id="' + esc + '"]') || doc.querySelector('.xb-nd-img[data-img-id="' + esc + '"]');
             if (widget) {
-                if (widget.dataset.state === 'failed') return null;
+                // [宿主失敗 1201] 小白X 只在同一頁沒有進行中的生成時才把宿主圖卡標成 failed（圖已失敗或已中斷）；
+                // 生圖進行中宿主圖卡是 pending。所以 failed 直接回報失敗，不再等或查圖庫。
+                if (widget.dataset.state === 'failed') return { status: 'failed' };
                 const img = widget.querySelector('img');
-                if (img?.getAttribute('src')?.trim() && img.src && !img.src.endsWith('/')) return img.src;
+                if (img?.getAttribute('src')?.trim() && img.src && !img.src.endsWith('/')) return { status: 'ok', url: img.src };
             }
         } catch (e) {}
         return await plugLwbLookup(String(slotId), _rpgLifetime.signal);
@@ -10345,13 +11492,15 @@ if (typeof window.setLayout === 'function') {
     function plugSyncFallback() {
         els.display.querySelectorAll('.rpg-plug-fb:not(.rpg-plug-fb-busy):not(.rpg-plug-fb-done)').forEach((node) => {
             node.classList.add('rpg-plug-fb-busy');
-            plugResolveFallback(node, 0);
+            plugResolveFallback(node, { none: 0, wait: 0, t0: Date.now() });
         });
     }
-    async function plugResolveFallback(node, attempt) {
-        let url = null;
-        try { url = await plugXbFallbackUrl(node.dataset.rpgFb); } catch (e) {}
+    // st：這個節點的查詢狀態（none／wait＝各狀態已重試的次數、t0＝第一次查詢的時間）。節點有 rpg-plug-fb-busy 時不會再開第二個查詢。
+    async function plugResolveFallback(node, st) {
+        let res = null;
+        try { res = await plugXbFallbackUrl(node.dataset.rpgFb); } catch (e) {}
         if (plugAborted() || !node.isConnected) return;
+        const url = res?.status === 'ok' ? res.url : null;
         if (url) {
             const img = document.createElement('img');
             img.className = 'rpg-inline-image rpg-img-visible';
@@ -10363,12 +11512,19 @@ if (typeof window.setLayout === 'function') {
             node.classList.add('rpg-plug-fb-done');
             return;
         }
-        const delays = [500, 1500, 3000, 6000];
-        if (attempt < delays.length) {
+        let delay = -1;   // 下一次查詢的間隔；-1＝不再查、顯示失敗
+        if (res?.status === 'waiting') {
+            // 截止時間＝紀錄時間戳 + 10 分鐘；時間戳不存在或 < 1e12（不是毫秒）時改用第一次查詢的時間
+            const base = res.ts >= 1e12 ? res.ts : st.t0;
+            if (Date.now() < base + PLUG_FB_WAIT_MAX) delay = st.wait < PLUG_FB_WAIT_DELAYS.length ? PLUG_FB_WAIT_DELAYS[st.wait++] : PLUG_FB_WAIT_STEP;
+        } else if (res?.status !== 'failed' && st.none < PLUG_FB_NONE_DELAYS.length) {
+            delay = PLUG_FB_NONE_DELAYS[st.none++];
+        }
+        if (delay >= 0) {
             setTimeout(() => {
                 if (plugAborted() || !node.isConnected) return;
-                plugResolveFallback(node, attempt + 1);
-            }, delays[attempt]);
+                plugResolveFallback(node, st);
+            }, delay);
             return;
         }
         const failed = document.createElement('span');
@@ -11148,15 +12304,15 @@ if (typeof window.setLayout === 'function') {
     const defaultHudStyle = "青铜种";
 
     const charAssets = {
-        "爱娜":    img("https://cdn.imgchest.com/files/a3f878473340.png", "https://files.catbox.moe/nl9id1.png"),
-        "琳":      img("https://cdn.imgchest.com/files/9854e1f8d364.png", "https://files.catbox.moe/8d4udg.png"),
-        "米拉露恩": img("https://cdn.imgchest.com/files/ba1a4dd4c6a6.png", "https://files.catbox.moe/yhle88.png"),
-        "黛芬妮":  img("https://cdn.imgchest.com/files/31bc075de478.png", "https://files.catbox.moe/on22kw.png"),
-        "芙蕾嘉":  img("https://cdn.imgchest.com/files/d1d1ed8ba801.png", "https://files.catbox.moe/tufmer.png"),
-        "穗":      img("https://cdn.imgchest.com/files/d4c5bca4d565.png", "https://files.catbox.moe/5kf1wi.png"),
-        "莉迪娅":  img("https://cdn.imgchest.com/files/03bc2190501c.png", "https://files.catbox.moe/fo970o.png"),
-        "璐法":    img("https://cdn.imgchest.com/files/8da43bf94c9b.png", "https://files.catbox.moe/1gceje.png"),
-        "奈芙蒂":  img("https://cdn.imgchest.com/files/dc073a4409e4.png", "https://files.catbox.moe/ezwzmw.png")
+        "爱娜":    img("https://cdn.imgchest.com/files/a3f878473340.png", "https://files.catbox.moe/nl9id1.png", "party/aina/map.webp"),
+        "琳":      img("https://cdn.imgchest.com/files/9854e1f8d364.png", "https://files.catbox.moe/8d4udg.png", "party/lin/map.webp"),
+        "米拉露恩": img("https://cdn.imgchest.com/files/ba1a4dd4c6a6.png", "https://files.catbox.moe/yhle88.png", "party/miralune/map.webp"),
+        "黛芬妮":  img("https://cdn.imgchest.com/files/31bc075de478.png", "https://files.catbox.moe/on22kw.png", "party/daphne/map.webp"),
+        "芙蕾嘉":  img("https://cdn.imgchest.com/files/d1d1ed8ba801.png", "https://files.catbox.moe/tufmer.png", "party/freya/map.webp"),
+        "穗":      img("https://cdn.imgchest.com/files/d4c5bca4d565.png", "https://files.catbox.moe/5kf1wi.png", "party/sui/map.webp"),
+        "莉迪娅":  img("https://cdn.imgchest.com/files/03bc2190501c.png", "https://files.catbox.moe/fo970o.png", "party/lydia/map.webp"),
+        "璐法":    img("https://cdn.imgchest.com/files/8da43bf94c9b.png", "https://files.catbox.moe/1gceje.png", "party/lufa/map.webp"),
+        "奈芙蒂":  img("https://cdn.imgchest.com/files/dc073a4409e4.png", "https://files.catbox.moe/ezwzmw.png", "party/nefti/map.webp")
     };
 
     // ============================================================
@@ -12754,11 +13910,14 @@ if (typeof window.setLayout === 'function') {
             displayIds.sort(() => Math.random() - 0.5);
             displayIds = displayIds.slice(0, MAX_DISPLAY);
         }
+        _outfitMapIds = displayIds;
+        displayIds.forEach(id => outfitAsset(id, 'map'));   // [換裝 1130] 觸發預載（outfitPlace 為 null 時不動作）
+        _outfitMapSig = outfitMapSig();
         displayIds.forEach((id, index) => {
             const imgUrl = charAssets[id];
             if (imgUrl) {
                 const img = document.createElement('img');
-                img.src = imgUrl;
+                outfitInitImg(img, outfitUrl(id, 'map'), imgUrl);
                 img.className = 'face-pic';
                 img.style.animationDelay = Math.random() * 0.3 + 's';
 				
@@ -12779,6 +13938,7 @@ if (typeof window.setLayout === 'function') {
 
 					
   
+        outfitRefreshMapBtn();
         if (displayIds.length === 0) {
              if (els.partyWrap) els.partyWrap.style.display = 'none';
         } else {
@@ -13101,6 +14261,7 @@ previewArea.appendChild(dot);
 
     // --- [新增] 家园系统開關 ---
     window.setHomeSystem = function(enabled) {
+        if (varsLocked()) { console.warn('[Home] 生成中或小遊戲進行中，禁止切換家园系统'); return; }
         const val = enabled ? '1' : '0';
         setVar('世界.家园系统.啟用', val);
         state.homeSystemEnabled = enabled;
@@ -13299,7 +14460,9 @@ previewArea.appendChild(dot);
     // --- 清除家園 UI 元素 ---
     function clearHomeUI() {
         if (!els.mapArea) return;
-        els.mapArea.querySelectorAll('.home-nav-arrow, .home-location-label, .home-room-menu-overlay').forEach(el => el.remove());
+        homeMmClose();
+        homeMmStopObserve();
+        els.mapArea.querySelectorAll('.home-nav-arrow, .home-location-label, .home-room-menu-overlay, .home-minimap-btn').forEach(el => el.remove());
         clearPixelHome();
     }
 
@@ -13364,6 +14527,12 @@ previewArea.appendChild(dot);
         pixelHiddenHeroes = list;
         if (!same) closeHiddenMenu();
         syncHiddenLabel();
+        // 小地圖「選取角色 → 前往」：她在新地點被人數上限隱藏時換進畫面（先清掉 pending 再呼叫，showActor 會再觸發 onHidden）
+        if (homeMmPendingShow && homeMmPendingShow.room === pixelHiddenLoc) {
+            const p = homeMmPendingShow;
+            homeMmPendingShow = null;
+            if (list.includes(p.name)) window.PixelHome.showActor(els.mapArea, p.name);
+        }
     }
     // 換地點、關閉像素場景時清空名單
     function resetPixelHidden(loc) {
@@ -13444,6 +14613,407 @@ previewArea.appendChild(dot);
             closeHiddenMenu();
         };
         document.addEventListener('pointerdown', hiddenMenuCloser, true);
+    }
+
+    // ============================================================
+    // === 家園小地圖（2026-12-01）：入口鈕 + 蓋住地圖區的面板，看每個人在哪個房間，點房間前往 ===
+    // 只讀取資料；移動一律呼叫 navigateHome（同行、未入住、重複點擊都由它處理），不新增變量寫入。
+    // ============================================================
+    // 頭像裁切：face 是 3:2，框邊長 = 1；z = zoom、圖寬 = 1.5z、圖高 = z；兩眼中點 (ex, ey)（佔 face 寬、高的 %）放在框的 (50%, eyeY)，不露出圖外
+    const HOME_MM_FACE_CROP = { zoom: 2.35, eyeY: 47, eyes: {
+        '爱娜': [48.1, 45.2], '琳': [47.8, 37.3], '米拉露恩': [48.1, 31.7], '黛芬妮': [49.4, 39], '芙蕾嘉': [47.4, 39.4],
+        '穗': [50.1, 51.5], '莉迪娅': [45.8, 30.2], '璐法': [49.7, 31.9], '奈芙蒂': [46, 36.5] } };
+    // 樓層與房間：w = 剩下的寬度照這個比例分；sp = 空位；二樓照像素交誼廳門的位置（後方弧線、左右兩側、前方；樓梯在前方正中）
+    const HOME_MM_FLOORS = (() => {
+        const sp = w => ({ sp: true, w });
+        const R = (name, label, w = 1, extra = {}) => ({ name, label, w, ...extra });
+        const own = (n, w = 1) => R(n + '的房间', n, w);
+        return [
+            { label: '三楼', rows: [[sp(1), R('书房', '书房', 2.5), R('工房', '工房', 2.5), sp(1)]] },
+            { label: '二楼', rows: [
+                [sp(1), own('璐法'), own('黛芬妮'), own('芙蕾嘉'), own('奈芙蒂'), own('琳'), sp(1)],
+                [own('莉迪娅'), R('交谊厅', '交谊厅', 5), own('穗')],
+                [sp(2), R('玩家房间', '我的房间'), { stairs: true, label: '楼梯', w: 1 }, own('爱娜'), own('米拉露恩'), sp(1)],
+            ] },
+            { label: '一楼', rows: [[R('前庭', '前庭', 1, { yard: true }), R('厨房饭厅', '厨房饭厅', 1, { short: '厨房' }), R('客厅', '客厅', 3), R('浴室', '浴室'), R('后院', '后院', 1, { yard: true })]] },
+            { label: '地下', rows: [[sp(1), R('锻炼场', '锻炼场', 2.5), R('储物间', '储物间', 2.5), sp(1)]] },
+        ];
+    })();
+    // seq：資料讀取序號（舊的讀取結果丟掉）；ptype：最近一次 pointerdown 的 pointerType（mouse＝點房間直接前往；touch／pen＝第一下選取）
+    const homeMm = { panel: null, data: null, sel: null, pick: null, hover: null, ptype: 'mouse', onKey: null, seq: 0 };
+    let homeMmPendingShow = null;   // { name, room }：從「選取角色 → 前往」移動；她在新地點被人數上限隱藏時，setPixelHiddenHeroes 把她換進畫面
+    let homeMmRO = null, homeMmObserved = null;
+
+    // ---- 入口鈕：貼在位置名牌右邊 ----
+    function homeMmSizeBtn(btn, label) {
+        btn.style.setProperty('--home-mm-lw', label.offsetWidth + 'px');
+        btn.style.setProperty('--home-mm-lh', label.offsetHeight + 'px');
+    }
+    function homeMmEnsureBtn() {
+        if (!els.mapArea) return;
+        const label = els.mapArea.querySelector('.home-location-label');
+        let btn = els.mapArea.querySelector('.home-minimap-btn');
+        if (!label) { btn?.remove(); return; }
+        if (!btn) {
+            btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'home-minimap-btn';
+            btn.title = '家中人物';
+            btn.setAttribute('aria-label', '家中人物');
+            btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/>' +
+                '<path d="M4 9h16M4 15h16M12 3v6M9 15v6M15 15v6"/></svg>';
+            btn.addEventListener('click', e => { e.stopPropagation(); homeMmOpen(); });
+            for (const ev of ['pointerdown', 'mousedown', 'touchstart']) btn.addEventListener(ev, e => e.stopPropagation());
+            els.mapArea.appendChild(btn);
+        }
+        homeMmSizeBtn(btn, label);
+        if (typeof ResizeObserver === 'function' && homeMmObserved !== label) {   // 名牌被換掉時改觀察新的
+            if (!homeMmRO) homeMmRO = new ResizeObserver(() => {
+                const b = els.mapArea?.querySelector('.home-minimap-btn'), l = els.mapArea?.querySelector('.home-location-label');
+                if (b && l) homeMmSizeBtn(b, l);
+            });
+            homeMmRO.disconnect();
+            homeMmRO.observe(label);
+            homeMmObserved = label;
+        }
+    }
+    function homeMmStopObserve() {
+        if (homeMmRO) homeMmRO.disconnect();
+        homeMmObserved = null;
+    }
+    _rpgLifetime.signal.addEventListener('abort', () => { homeMmStopObserve(); homeMmClose(); }, { once: true });
+
+    // ---- 面板 ----
+    function homeMmSetRootOpen(on) {
+        const root = els.mapArea?.closest('.rpg-v7-root');
+        if (!root) return;
+        root.classList.toggle('home-minimap-open', !!on);
+        if (typeof requestParentResize === 'function') requestParentResize();
+        try { if (typeof updateUIScale === 'function') updateUIScale(); } catch (e) { /* 只是重算界面層縮放 */ }
+    }
+    function homeMmOpen() {
+        if (!els.mapArea || homeMm.panel) return;
+        closeHomeCharPanel(false);
+        closeHiddenMenu();
+        els.mapArea.querySelectorAll('.home-room-menu-overlay').forEach(el => el.remove());
+        homeMmPendingShow = null;
+        const panel = document.createElement('div');
+        panel.className = 'home-mm-panel';
+        for (const ev of ['click', 'pointerdown', 'mousedown', 'touchstart']) panel.addEventListener(ev, e => e.stopPropagation());
+        Object.assign(homeMm, { panel, data: null, sel: null, pick: null, hover: null, ptype: 'mouse' });
+        els.mapArea.appendChild(panel);
+        homeMmSetRootOpen(true);
+        homeMm.onKey = e => { if (e.key === 'Escape') homeMmClose(); };
+        document.addEventListener('keydown', homeMm.onKey);
+        homeMmReload();
+    }
+    function homeMmClose() {
+        const panel = homeMm.panel;
+        if (!panel) return;
+        homeMm.seq++;
+        panel.remove();
+        if (homeMm.onKey) document.removeEventListener('keydown', homeMm.onKey);
+        Object.assign(homeMm, { panel: null, data: null, sel: null, pick: null, hover: null, onKey: null });
+        homeMmSetRootOpen(false);
+    }
+    // 讀一次資料（開啟／重畫時）。比照 renderPixelHome 的 ownBatch：外層有快照就直接用，沒有才自己開短批次（批次不能巢狀）
+    function homeMmReadData() {
+        const ownBatch = !_varsSnapshot;
+        if (ownBatch) beginVarBatch();
+        try {
+            const joined = heroineList.filter(isCharConquered);
+            const loc = {}, party = [];
+            joined.forEach(name => {
+                loc[name] = getCharHomeLocation(name) || '外出';   // 外出、讀不到、無法辨識都當外出
+                if (isCharInParty(name)) party.push(name);
+            });
+            return { joined, loc, party, player: getPlayerHomeLocation(), locked: new Set(getLockedHomeLocations()) };
+        } finally {
+            if (ownBatch) endVarBatch();
+        }
+    }
+    function homeMmReload() {
+        homeMm.seq++;
+        try { homeMmApply(homeMmReadData()); } catch (e) { console.warn('[Home] 小地圖讀取失敗', e); }
+    }
+
+    // 新資料到了（開啟、或開著時又同步）：保留還在名單內的選取角色與還能前往的選取房間，重畫
+    function homeMmApply(data) {
+        if (!homeMm.panel) return;
+        homeMm.data = data;
+        if (homeMm.sel && !data.joined.includes(homeMm.sel)) homeMm.sel = null;
+        if (homeMm.pick && !homeMmCanMove(homeMm.pick)) homeMm.pick = null;
+        homeMm.hover = null;
+        homeMmRender();
+    }
+    const homeMmLoc = name => homeMm.data?.loc[name] || '外出';
+    const homeMmOccupants = room => homeMm.data.joined.filter(n => homeMm.data.loc[n] === room);
+    function homeMmCanMove(room) {
+        const d = homeMm.data;
+        return !!d && !!room && room !== '外出' && room !== d.player && !d.locked.has(room) && !!HOME_LOCATIONS[room];
+    }
+    function homeMmMobile() { return !!els.mapArea?.closest('.rpg-v7-root')?.classList.contains('mobile-layout'); }
+    function homeMmEl(tag, cls, text) {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text !== undefined) e.textContent = text;
+        return e;
+    }
+
+    // 頭像：和隊伍頁頭像輪播同一份素材（outfitUrl 換裝；讀不到時 error 監聽退回原圖）；沒有資料時顯示名字第一個字
+    function homeMmFace(name) {
+        const f = homeMmEl('span', 'home-mm-face', name[0]);
+        f.dataset.n = name;
+        f.title = name;
+        const d = charIdToData.get(charNameToId.get(name));
+        if (!d?.face) return f;
+        const C = HOME_MM_FACE_CROP, eye = C.eyes[name] || [50, 48];
+        const z = C.zoom, iw = 1.5 * z, ih = z;
+        const clamp = (x, lo) => Math.min(0, Math.max(lo, x));
+        const x = clamp(0.5 - eye[0] / 100 * iw, 1 - iw), y = clamp(C.eyeY / 100 - eye[1] / 100 * ih, 1 - ih);
+        const img = document.createElement('img');
+        img.alt = '';
+        img.draggable = false;
+        outfitInitImg(img, outfitUrl(name, 'face'), d.face);
+        img.style.cssText = `width:${iw * 100}%;height:${ih * 100}%;left:${x * 100}%;top:${y * 100}%`;
+        let seen = img.getAttribute('src');
+        img.addEventListener('error', () => {
+            // 全域 error 監聽（捕獲階段）已先換圖床或退回原圖：src 變了就等下一次結果；真的讀不到才顯示名字第一個字
+            if (img.getAttribute('src') !== seen) { seen = img.getAttribute('src'); return; }
+            img.remove();
+            f.classList.remove('img');
+        });
+        f.classList.add('img');
+        f.appendChild(img);
+        return f;
+    }
+
+    function homeMmRender() {
+        const panel = homeMm.panel, d = homeMm.data;
+        if (!panel || !d) return;
+        panel.textContent = '';
+        const mobile = homeMmMobile();
+        panel.appendChild(homeMmEl('div', 'home-mm-head'));
+
+        // 角色列：已加入的角色依 heroineList 順序
+        const roster = homeMmEl('div', 'home-mm-roster');
+        d.joined.forEach(name => {
+            const out = homeMmLoc(name) === '外出';
+            const b = homeMmEl('button', 'home-mm-chip' + (homeMm.sel === name ? ' sel' : '') + (out ? ' out' : ''));
+            b.type = 'button';
+            b.appendChild(homeMmFace(name));
+            b.appendChild(homeMmEl('span', 'home-mm-nm', name));
+            const tag = out ? '外出' : d.party.includes(name) ? '同行' : '';
+            if (tag) b.appendChild(homeMmEl('span', 'home-mm-tag', tag));
+            b.onclick = () => { homeMm.sel = homeMm.sel === name ? null : name; homeMm.pick = null; homeMmRender(); };
+            roster.appendChild(b);
+        });
+        panel.appendChild(roster);
+
+        // 樓層：未入住的房間不畫（當成空位）
+        const floors = homeMmEl('div', 'home-mm-floors');
+        const target = homeMm.sel ? homeMmLoc(homeMm.sel) : null;
+        const makeCell = r => {
+            if (r.name && d.locked.has(r.name)) return null;
+            const cell = homeMmEl('div', 'home-mm-cell');
+            cell.appendChild(homeMmEl('div', 'home-mm-nm', (r.short && mobile) ? r.short : r.label));
+            if (r.stairs) { cell.classList.add('stairs'); return cell; }   // 樓梯格不可點
+            cell.appendChild(homeMmEl('div', 'home-mm-faces'));
+            cell.dataset.room = r.name;
+            if (r.yard) cell.classList.add('yard');
+            if (r.name === d.player) cell.classList.add('here');
+            if (r.name === target) cell.classList.add('found');
+            if (r.name === homeMm.pick) cell.classList.add('pick');
+            cell.addEventListener('pointerdown', e => { homeMm.ptype = e.pointerType || 'mouse'; });
+            cell.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { homeMm.hover = r.name; homeMmHead(); } });
+            cell.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { homeMm.hover = null; homeMmHead(); } });
+            cell.addEventListener('click', () => homeMmRoomClick(r.name));
+            return cell;
+        };
+        HOME_MM_FLOORS.forEach(f => {
+            const fl = homeMmEl('div', 'home-mm-floor');
+            fl.appendChild(homeMmEl('div', 'home-mm-flabel', f.label));
+            const rows = homeMmEl('div', 'home-mm-rows');
+            f.rows.forEach(slots => {
+                const row = homeMmEl('div', 'home-mm-row');
+                slots.forEach(sl => {
+                    let el = sl.sp ? null : makeCell(sl);
+                    const isSp = !el;   // 原本的空位、未入住的房間：空位
+                    if (isSp) el = document.createElement('div');
+                    el._slot = { w: sl.w, sp: isSp, n: isSp || sl.stairs ? 0 : homeMmOccupants(sl.name).length };
+                    row.appendChild(el);
+                });
+                rows.appendChild(row);
+            });
+            fl.appendChild(rows);
+            floors.appendChild(fl);
+        });
+        panel.appendChild(floors);
+        homeMmHead();   // 標題列先填好（高度才固定），再算版面
+        homeMmLayout(floors);
+        homeMmFillFaces();
+    }
+
+    // 每格依自己的大小決定頭像尺寸：人少時大、人多時縮小並換行；最小尺寸也放不下時，其他用 +n
+    function homeMmFaceLimits() {
+        const k = Math.max(1, els.mapArea.clientWidth / 900);
+        return homeMmMobile() ? { MAX: 34, MIN: 14, G: 2 } : { MAX: Math.round(46 * k), MIN: Math.round(18 * k), G: 2 };
+    }
+
+    // 動態版面：找出全部人都放得下的最大頭像尺寸 f，依 f 決定每格寬度、每列高度（每格的頭像最多排 4 列）；
+    // 剩下的寬度、高度照 w 的比例分回去。左右順序、原本的空位都不變
+    function homeMmLayout(floorsEl) {
+        const { MAX, MIN, G } = homeMmFaceLimits();
+        const px = v => parseFloat(v) || 0;
+        const floorEls = [...floorsEl.children];
+        const rowsEls = floorEls.map(f => f.querySelector('.home-mm-rows'));
+        const rows = rowsEls.flatMap(r => [...r.children]).map(el => ({ el, slots: [...el.children] }));
+        const cell = floorsEl.querySelector('.home-mm-cell[data-room]') || floorsEl.querySelector('.home-mm-cell');
+        if (!cell) return;
+        const cs = getComputedStyle(cell);
+        const padX = px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth) + 2;   // +2：找到的格子框線較粗
+        const padY = px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth) + px(cs.rowGap) + 2;
+        const nameH = cell.querySelector('.home-mm-nm').offsetHeight;
+        const colGap = px(getComputedStyle(rows[0].el).columnGap), subGap = px(getComputedStyle(rowsEls[0]).rowGap);
+        const floorGap = px(getComputedStyle(floorsEl).rowGap);
+        const Wr = rowsEls[0].clientWidth;
+        const availH = floorsEl.clientHeight - floorGap * (floorEls.length - 1) - subGap * (rows.length - floorEls.length);
+        rows.forEach(r => r.slots.forEach(el => {
+            const nm = el.querySelector('.home-mm-nm');
+            el._slot.minW = el._slot.sp ? 0 : Math.ceil(nm.scrollWidth + padX);
+        }));
+        const emptyH = nameH + padY + MIN;
+        const gapsW = r => colGap * (r.slots.length - 1);
+        // 這一列用頭像尺寸 f 時：每格排幾列頭像（全列相同，1～4）、各格寬度、列高；放不下傳回 null
+        function plan(r, f) {
+            const people = r.slots.some(el => el._slot.n);
+            for (let k = 1; k <= 4; k++) {
+                const ws = r.slots.map(el => {
+                    const s = el._slot;
+                    return s.n ? Math.max(s.minW, Math.ceil(s.n / k) * (f + G) - G + padX) : s.minW;
+                });
+                if (ws.reduce((a, b) => a + b, 0) + gapsW(r) <= Wr) return { ws, h: people ? nameH + padY + k * (f + G) - G : emptyH };
+            }
+            return null;
+        }
+        let plans = null;
+        for (let f = MAX; f >= MIN && !plans; f--) {
+            const ps = rows.map(r => plan(r, f));
+            if (ps.every(Boolean) && ps.reduce((a, p) => a + p.h, 0) <= availH) plans = ps;
+        }
+        if (!plans) {   // 最小尺寸也放不下：用最小尺寸、4 列，超出的寬度與高度等比例壓縮（格子裡會出現 +n）
+            plans = rows.map(r => {
+                const ws = r.slots.map(el => el._slot.n ? Math.max(el._slot.minW, Math.ceil(el._slot.n / 4) * (MIN + G) - G + padX) : el._slot.minW);
+                const sum = ws.reduce((a, b) => a + b, 0), room = Wr - gapsW(r);
+                return { ws: sum > room ? ws.map(w => w * room / sum) : ws, h: nameH + padY + 4 * (MIN + G) - G };
+            });
+            const sumH = plans.reduce((a, p) => a + p.h, 0);
+            if (sumH > availH) plans.forEach(p => { p.h *= availH / sumH; });
+        }
+        // 剩下的高度平均分給每一列。
+        // 寬度：先照 w 的比例分；比例分到的寬度不夠的格子固定成需要的寬度，其他格子再照比例分剩下的（重複到都夠為止）
+        const extraH = Math.max(0, availH - plans.reduce((a, p) => a + p.h, 0)) / rows.length;
+        rows.forEach((r, i) => {
+            const p = plans[i];
+            r.el.style.height = Math.floor(p.h + extraH) + 'px';
+            const total = Wr - gapsW(r);
+            const ws = new Array(r.slots.length).fill(null);
+            for (;;) {
+                const free = r.slots.map((el, j) => j).filter(j => ws[j] === null);
+                if (!free.length) break;
+                const left = total - ws.reduce((a, w) => a + (w || 0), 0);
+                const wsum = free.reduce((a, j) => a + r.slots[j]._slot.w, 0);
+                const short = free.filter(j => left * r.slots[j]._slot.w / wsum < p.ws[j]);
+                if (!short.length) { free.forEach(j => { ws[j] = left * r.slots[j]._slot.w / wsum; }); break; }
+                short.forEach(j => { ws[j] = p.ws[j]; });
+            }
+            r.slots.forEach((el, j) => { el.style.width = Math.floor(ws[j]) + 'px'; });
+        });
+    }
+
+    // 玩家不佔頭像（目前所在的房間用 here 框線表示）；被選取的角色排第一（不會被收進 +n）
+    function homeMmFillFaces() {
+        const { MAX, MIN, G } = homeMmFaceLimits();
+        homeMm.panel.querySelectorAll('.home-mm-cell[data-room]').forEach(cell => {
+            const box = cell.querySelector('.home-mm-faces');
+            let items = homeMmOccupants(cell.dataset.room);
+            if (homeMm.sel && items.includes(homeMm.sel)) items = [homeMm.sel, ...items.filter(n => n !== homeMm.sel)];
+            if (!items.length) return;
+            const W = box.clientWidth, H = box.clientHeight;
+            const fits = f => Math.max(0, Math.floor((W + G) / (f + G))) * Math.max(0, Math.floor((H + G) / (f + G)));
+            let f = Math.min(MAX, H, W);
+            while (f > MIN && fits(f) < items.length) f--;
+            const cap = Math.max(1, fits(f));
+            const show = items.length > cap ? items.slice(0, cap - 1) : items;
+            show.forEach(name => {
+                const el = homeMmFace(name);
+                el.style.setProperty('--sz', f + 'px');
+                if (name === homeMm.sel) el.classList.add('hl');
+                box.appendChild(el);
+            });
+            if (items.length > show.length) box.appendChild(homeMmEl('span', 'home-mm-more', '+' + (items.length - show.length)));
+        });
+    }
+
+    // 標題列：平常「家中人物」；滑鼠移到房間 → 房間：角色；觸控選取房間 → 同上＋前往；選取角色 → 名字 · 房間＋前往
+    function homeMmHead() {
+        const head = homeMm.panel?.querySelector('.home-mm-head');
+        const d = homeMm.data;
+        if (!head || !d) return;
+        head.textContent = '';
+        const info = homeMmEl('div', 'home-mm-info');
+        let go = null;
+        const room = homeMm.hover || homeMm.pick;
+        if (room) {
+            const ppl = homeMmOccupants(room);
+            info.appendChild(homeMmEl('b', '', room));
+            info.appendChild(document.createTextNode('：'));
+            if (ppl.length) info.appendChild(homeMmEl('span', 'home-mm-ppl', ppl.join('、')));
+            else info.appendChild(document.createTextNode('无人'));
+            if (homeMm.ptype !== 'mouse' && homeMm.pick && !homeMm.hover) go = { room: homeMm.pick };
+        } else if (homeMm.sel) {
+            const l = homeMmLoc(homeMm.sel);
+            info.appendChild(homeMmEl('b', '', homeMm.sel));
+            info.appendChild(document.createTextNode(' · ' + (l === '外出' ? '外出' : l === d.player ? l + '（同一个房间）' : l)));
+            if (l !== '外出' && l !== d.player) go = { room: l, who: homeMm.sel };
+        } else {
+            info.appendChild(homeMmEl('span', 'home-mm-title', '家中人物'));
+        }
+        head.appendChild(info);
+        if (go) {
+            const b = homeMmEl('button', 'home-mm-go', '前往');
+            b.type = 'button';
+            b.disabled = !homeMmCanMove(go.room);
+            b.onclick = () => homeMmGo(go.room, go.who);
+            head.appendChild(b);
+        }
+        const x = homeMmEl('button', 'home-mm-close', '✕');
+        x.type = 'button';
+        x.setAttribute('aria-label', '关闭');
+        x.onclick = homeMmClose;
+        head.appendChild(x);
+    }
+
+    // 點房間：目前所在的房間不動作；滑鼠直接前往；觸控／筆第一下選取、同一格再點才前往
+    function homeMmRoomClick(room) {
+        if (room === homeMm.data?.player) return;
+        if (homeMm.ptype === 'mouse' || homeMm.pick === room) { homeMmGo(room); return; }
+        homeMm.pick = room;
+        homeMm.sel = null;
+        homeMm.hover = null;
+        homeMmRender();
+    }
+
+    // 前往：關閉面板後呼叫 navigateHome（同行、未入住、重複點擊都由它處理；不另外加鎖，和方向鍵一致）
+    function homeMmGo(room, who) {
+        if (!homeMmCanMove(room)) return;
+        if (!who && homeMm.sel && homeMmLoc(homeMm.sel) === room) who = homeMm.sel;   // 直接點選取角色所在的房間，也算「找她」
+        homeMmClose();
+        if (who) {
+            const p = homeMmPendingShow = { name: who, room };
+            setTimeout(() => { if (homeMmPendingShow === p) homeMmPendingShow = null; }, 15000);   // 移動沒有成功時不留著
+        }
+        navigateHome(room);
     }
 
     // 樓梯選單：沿用舊版房間選單的彈窗；選單節點（例如 地下室）展開成該樓層的房間
@@ -13645,11 +15215,23 @@ previewArea.appendChild(dot);
         portrait.alt = name;
         const nsfwVal = getVariable(`世界.妈妈.${name}.NSFW状态`);   // NSFW 狀態為是時，用差分立繪
         const isNsfw = nsfwVal === '是' || nsfwVal === 'True' || nsfwVal === 'true' || nsfwVal === true;
-        portrait.src = (isNsfw && data.imgDiff) || data.img;
+        panel.dataset.nsfw = isNsfw ? '1' : '0';
+        // [換裝 1201] 非 NSFW 時立繪跟著換裝（讀不到時 error 監聽改回原圖）；NSFW 用差分立繪、不換裝
+        if (isNsfw) portrait.src = data.imgDiff || data.img;
+        else outfitInitImg(portrait, outfitUrl(name, 'img'), data.img);
         const hit = document.createElement('div');   // 擋住角色身體範圍的點擊（點立繪不會點到後面的場景）
         hit.className = 'home-char-hit';
-        panel.append(portrait, hit, menu);
+        // [換裝 1201] 換裝鈕（NSFW 時不顯示；顯示條件由 outfitRefreshHomePanel 決定）
+        const outfitBtn = document.createElement('div');
+        outfitBtn.className = 'icon-btn outfit-toggle outfit-toggle-home';
+        outfitBtn.title = '换装';
+        outfitBtn.hidden = true;
+        outfitBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 5.2a2.1 2.1 0 1 1 2.1 2.1v1.2"/><path d="M12 8.5 3.2 15c-.7.5-.35 1.6.5 1.6h16.6c.85 0 1.2-1.1.5-1.6L12 8.5z"/></svg>';
+        outfitBtn.onclick = (e) => { e.stopPropagation(); toggleOutfit(); };   // 面板不關閉
+        panel.dataset.char = name;
+        panel.append(portrait, hit, menu, outfitBtn);
         els.mapArea.appendChild(panel);
+        outfitRefreshHomePanel();
     }
 
     // fromPanel = 面板自己關閉（按鈕），要通知場景取消角色的選取外框
@@ -13702,22 +15284,23 @@ previewArea.appendChild(dot);
             }
             loader.classList.remove('done');
             els.mapArea.classList.add('pixel-home-loading');
-            syncPixelHomeTopbar();
+            syncHomeTopbar();
             pixelHomeLoaderTimer = setTimeout(() => setPixelHomeLoading(false), PIXEL_HOME_LOADER_TIMEOUT);
         } else {
             els.mapArea.classList.remove('pixel-home-loading');
-            syncPixelHomeTopbar();
+            syncHomeTopbar();
             if (loader && !loader.classList.contains('done')) {
                 loader.classList.add('done');
                 setTimeout(() => loader.remove(), 300);
             }
         }
     }
-    // 電腦版在像素場景（含讀取中）時改用頂欄的日期，見 CSS「像素家園（含讀取中）」
-    function syncPixelHomeTopbar() {
+    // 電腦版在家園（含舊版家園、像素場景與其讀取中）時改用頂欄的日期，見 CSS「家園（含舊版家園…）」
+    function syncHomeTopbar() {
+        if (!els.mapArea) return;
         const cl = els.mapArea.classList;
-        els.mapArea.closest('.rpg-v7-root')?.classList.toggle('pixel-home-on',
-            cl.contains('pixel-home-active') || cl.contains('pixel-home-loading'));
+        els.mapArea.closest('.rpg-v7-root')?.classList.toggle('home-topbar-on',
+            !!state.isHome || cl.contains('pixel-home-active') || cl.contains('pixel-home-loading'));
     }
     // 這次同步會不會顯示像素場景（開關還沒讀到時用上次的狀態推測）
     function expectPixelHome(location) {
@@ -13762,7 +15345,7 @@ previewArea.appendChild(dot);
         }
         if (seq !== pixelHomeSeq) return;
         els.mapArea.classList.toggle('pixel-home-active', ok);
-        syncPixelHomeTopbar();
+        syncHomeTopbar();
         if (!ok) { closeHomeCharPanel(false); resetPixelHidden(); }
         // 開關還沒讀到（推測會顯示像素場景）時保留讀取畫面，讀到開關後會再呼叫一次
         if (ok || pixelHomePrefReady || !expectPixelHome(location)) setPixelHomeLoading(false);
@@ -13773,7 +15356,7 @@ previewArea.appendChild(dot);
         if (!els.mapArea) return;
         if (window.PixelHome) window.PixelHome.clear(els.mapArea);
         els.mapArea.classList.remove('pixel-home-active');
-        syncPixelHomeTopbar();
+        syncHomeTopbar();
         setPixelHomeLoading(false);
         closeHomeCharPanel(false);
         resetPixelHidden();
@@ -13924,6 +15507,8 @@ previewArea.appendChild(dot);
             els.mapArea.appendChild(label);
         }
         syncHiddenLabel();
+        homeMmEnsureBtn();   // 家中人物入口鈕（已存在就不重建）
+        if (homeMm.panel) homeMmReload();   // 小地圖開著時同步：重新讀資料並重畫
 
         // 像素家園（同步與換房都會經過這裡；不等待載入，避免拖慢同步）
         renderPixelHome();
@@ -13943,6 +15528,7 @@ previewArea.appendChild(dot);
         try {
             let releaseParty = false;
             await updateVariablesWith(function(variables) {
+                const touched = [];   // 這次實際寫入的路徑（記成前端操作）
                 const read = (path) => getPath(variables, 'stat_data.' + path, undefined)
                     ?? getPath(variables, path, undefined);
                 const prevLoc = normalizeHomeLocation(String(read('世界.位置.家中位置') ?? '')) || '前庭';
@@ -13958,12 +15544,16 @@ previewArea.appendChild(dot);
                         _.set(variables, 'stat_data.' + base + '.在队状态', '否');
                         _.set(variables, 'stat_data.' + base + '.家中位置', '客厅');
                         _.set(variables, 'stat_data.' + base + '.停留轮数', 0);
+                        touched.push(base + '.在队状态', base + '.家中位置', base + '.停留轮数');
                     } else if ((parseInt(read(base + '.状态')) || 0) >= 3) {
                         _.set(variables, 'stat_data.' + base + '.家中位置', target);
                         _.set(variables, 'stat_data.' + base + '.停留轮数', 0);
+                        touched.push(base + '.家中位置', base + '.停留轮数');
                     }
                 });
                 _.set(variables, 'stat_data.世界.位置.家中位置', target);
+                touched.push('世界.位置.家中位置');
+                recordFrontOps(variables, touched);   // 前端操作：MVU 重算本樓時保留
                 return variables;
             }, { type: 'message' });
 
@@ -14443,10 +16033,11 @@ const LOCATION_BUTTONS = [
                 ],
                 // Group 2: 時間日期
                 [
-                    getVariable('世界.当前.时间.时'),
+                    getVariable('世界.当前.时间.时', ''),
                     getVariable('世界.当前.日期.年'),
                     getVariable('世界.当前.日期.月'),
-                    getVariable('世界.当前.日期.日') 
+                    getVariable('世界.当前.日期.日'),
+                    getVariable('世界.当前.时间.分', '')
                 ],
                 [
                     getVariable('世界.玩家状态.惩罚.惩罚中'),
@@ -14489,6 +16080,7 @@ const _nowHome = isInHome();
 if (!_wasHome && _nowHome) initHomeSystem();
 if (_wasHome && !_nowHome) exitHomeSystem();
 state.isHome = _nowHome;
+syncHomeTopbar();   // [頂欄 1201] 舊版家園也用頂欄日期（pixel-home-active 之外的家園）
 
 // === 離家重設：不在家時，家中位置回到前庭（下次回家從前庭開始）。只有不同才寫，所以離開後只寫一次 ===
 if (state.homeSystemEnabled !== false && !_nowHome && getVariable('世界.位置.家中位置') !== '前庭') {
@@ -14519,11 +16111,17 @@ if (_standaloneMatch) {
     state.subLocation = _standaloneMatch.defaultSub;
 }
 
+// [換裝 1130] 目前位置可用的換裝種類（家園模式沒有換裝；OUTFIT_FORCE 有值時不看地點）
+outfitSetPlace(OUTFIT_FORCE || (state.isHome ? null : outfitForPlace(state.location, state.subLocation)));
+
 const [pLevelRaw, valHP, valATK, valPoints, rank] = playerData;
             let pLevel = parseInt(pLevelRaw) || 0;
             const pInt = parseInt(valPoints) || 0;
 
-            const [hourVal, valYear, valMonth, valDay] = timeData;
+            const [hourVal, valYear, valMonth, valDay, minuteVal] = timeData;
+            // 時、分顯示成兩位數；讀不到顯示 --（和日期讀不到時一致）
+            const pad2 = v => { const n = parseInt(v); return isNaN(n) ? '--' : String(n).padStart(2, '0'); };
+            const hh = pad2(hourVal), mm = pad2(minuteVal);
             let gameHour = parseInt(hourVal);
             if (isNaN(gameHour)) gameHour = 12;
 
@@ -14561,12 +16159,13 @@ const [pLevelRaw, valHP, valATK, valPoints, rank] = playerData;
 
             const gameTimeStr = `<span class="hud-label">星历</span>${y}<span class="hud-label">年</span>` +
                                 `${m}<span class="hud-label">月</span>` +
-                                `${d}<span class="hud-label">日</span>`;
+                                `${d}<span class="hud-label">日</span>` +
+                                `<span class="hud-clock">${hh}<span class="hud-label hud-colon">:</span>${mm}</span>`;
             
             if (els.hudTime) els.hudTime.innerHTML = gameTimeStr;
             if (els.hudLevel) els.hudLevel.innerHTML = pLevel;
             // [新增] 窄屏頂欄日期條同步
-            if (els.topbarDate) els.topbarDate.textContent = `星历 ${y}年${m}月${d}日`;
+            if (els.topbarDate) els.topbarDate.textContent = `星历 ${y}年${m}月${d}日 ${hh}:${mm}`;
 
             try {
                 if(rank) document.getElementById('player-a').innerText = rank;
@@ -14642,11 +16241,11 @@ heroineList.forEach((id, i) => {
                 overlay.style.mixBlendMode = blendMode;
             }
 
-            if (els.hudBg) {
+            if (els.hudArt) {   // [HUD 箭頭 1201] 圖設在 #hud-art 的 border-image-source（拼接，見 CSS .hud-art）
                 const bgUrl = hudAssets[hudStyleVar] || hudAssets[defaultHudStyle];
-                if (els.hudBg.dataset.currentBg !== bgUrl) {
-                    setBgImage(els.hudBg, bgUrl);
-                    els.hudBg.dataset.currentBg = bgUrl;
+                if (els.hudArt.dataset.currentBg !== bgUrl) {
+                    setBgImage(els.hudArt, bgUrl, 'borderImageSource');
+                    els.hudArt.dataset.currentBg = bgUrl;
                 }
             }
 
@@ -14937,6 +16536,9 @@ state.currentMusicUrl = targetMusicUrl;
 // ============================================================
 let streamTimeout = null;
 let isGenerating = false;
+// 變數鎖：生成中，或小遊戲（#minigame-layer.active）進行中。會寫變數的操作開頭用它擋住。
+// [變量列改版 20261201] 也包含 MVU 解析中（重新解析等待中、或最後一樓的额外模型解析進行中，見 svxVarsBusy）。
+function varsLocked() { return isGenerating || !!document.getElementById('minigame-layer')?.classList.contains('active') || svxVarsBusy(); }
 let genResetTimer = null;
 // 酒館事件（見「生成狀態：直接監聽酒館事件」）：_stEventMode＝讀得到事件；_stGenActive＝事件顯示正在生成
 let _stEventMode = false;
@@ -14958,6 +16560,7 @@ let _streamLastProcessedRaw = null;
 
 // 重量級處理本體：正文提取、完成判定、渲染排程
 function _processRawContent(rawString) {
+    if (isGenerating) svxLiveCheck(rawString);   // [變量列改版 20261201] 寫到 <JSONPatch> 時顯示「更新中」
     // ✅ isFinished 專用：單獨清洗，只為了準確判斷結尾標籤
     let stringForFinishedCheck = rawString;
     stringForFinishedCheck = stringForFinishedCheck.replace(/^[\s\S]*?<\/thinking>/i, '');
@@ -15227,6 +16830,7 @@ pauseBgm: async function() {
         const layer = document.getElementById('minigame-layer');
         const frame = document.getElementById('minigame-frame');
         if(layer) layer.classList.remove('active');
+        document.querySelector('.rpg-v7-root')?.classList.remove('minigame-open');
         setMinigameMobile(false);
         
         // 清空 src 釋放資源
@@ -15463,6 +17067,7 @@ htmlText = htmlText.replace('<head>', '<head>' + injectionScript);
 }
 
     layer.classList.add('active');
+    document.querySelector('.rpg-v7-root')?.classList.add('minigame-open');
     window.gameLoopPaused = true;
 }
 
@@ -15472,6 +17077,7 @@ function _triggerVictoryFallback(targetName) {
     const frame = document.getElementById('minigame-frame');
     
     if (layer) layer.classList.remove('active');
+    document.querySelector('.rpg-v7-root')?.classList.remove('minigame-open');
     setMinigameMobile(false);
     if (frame) setTimeout(() => frame.src = '', 300);
     if (window.gameLoopPaused) {
@@ -15498,6 +17104,47 @@ function setVar(dotPath, value) {
     return updateVariablesWith(
         function(variables) {
             _.set(variables, 'stat_data.' + dotPath, value);
+            return variables;
+        },
+        { type: 'message' }
+    );
+}
+
+// === 前端操作記錄：MVU 重算本樓時，由 _installFrontOps 的監聽套回（前端優先）===
+const FRONT_OPS_KEY = 'rpg_front_ops';   // 存在本樓 variables，和 stat_data 同層（不是變量結構的一部分）
+const FRONT_OPS_RE_SRC = '^世界\\.(位置\\.家中位置|妈妈\\.[^.]+\\.(家中位置|在队状态|停留轮数))$';
+const FRONT_OPS_RE = new RegExp(FRONT_OPS_RE_SRC);
+// 最後一則訊息的索引；讀不到回 null
+function _frontOpsLastId() {
+    try {
+        const chat = topWindow.SillyTavern?.getContext?.()?.chat;
+        return Array.isArray(chat) && chat.length ? chat.length - 1 : null;
+    } catch (e) { return null; }
+}
+// 把 paths 目前在 variables.stat_data 的值記進 variables.rpg_front_ops（換樓層就重設）。在 updateVariablesWith 的回呼裡呼叫。
+function recordFrontOps(variables, paths) {
+    try {
+        const mid = _frontOpsLastId();
+        if (mid === null || !variables || typeof variables !== 'object') return;
+        let rec = variables[FRONT_OPS_KEY];
+        if (!rec || typeof rec !== 'object' || rec.mid !== mid || !rec.ops || typeof rec.ops !== 'object') rec = { mid, ops: {} };
+        for (const p of paths) {
+            if (!FRONT_OPS_RE.test(p)) continue;
+            const v = getPath(variables.stat_data, p, undefined);
+            if (v === undefined) continue;
+            rec.ops[p] = JSON.parse(JSON.stringify(v));   // ops 的 key 是整條點路徑字串，不能用 _.set
+        }
+        variables[FRONT_OPS_KEY] = rec;
+    } catch (e) {
+        console.warn('[RPG] 前端操作記錄失敗', e);
+    }
+}
+// 同 setVar，另外記錄為前端操作
+function setVarFrontOp(dotPath, value) {
+    return updateVariablesWith(
+        function(variables) {
+            _.set(variables, 'stat_data.' + dotPath, value);
+            recordFrontOps(variables, [dotPath]);
             return variables;
         },
         { type: 'message' }
@@ -15653,6 +17300,7 @@ function sendMsgViaDOM(message) {
             partyContainer: root.querySelector('#party-container'),
             hudWrap: root.querySelector('#hud-wrap'),
             hudBg: root.querySelector('#hud-bg'),
+            hudArt: root.querySelector('#hud-art'),
             hudTime: root.querySelector('#hud-time'),
             hudLevel: root.querySelector('#hud-level'),
             hudToggle: root.querySelector('#hud-toggle'),
@@ -15804,6 +17452,13 @@ await syncGameState();
             };
         }
         
+        root.querySelectorAll('.outfit-toggle').forEach(btn => {
+            btn.onclick = (e) => {
+                e.stopPropagation();
+                toggleOutfit();
+            };
+        });
+
         if (els.hudToggle && els.hudWrap) {
             els.hudToggle.onclick = (e) => {
                 e.stopPropagation();
@@ -15983,6 +17638,27 @@ await syncGameState();
 
         if (els.mapArea) {
             mapAreaObserver.observe(els.mapArea);
+        }
+
+        // [HUD 箭頭 1201] 箭頭尖端要超過文字約半個字：只延長、不縮短（文字放得下時 ext = 0）。
+        // 隱藏中（家園、手機版）clientWidth 是 0，不處理；再顯示時 ResizeObserver 會再呼叫。
+        // 文字更新、字型載入、vw 改變都會改變 time-group 大小，所以同時觀察 #hud-wrap 與 .time-group。
+        function fitHudArrow() {
+            const wrap = els.hudWrap, art = els.hudArt, tg = els.hudBg?.querySelector('.time-group');
+            if (!wrap || !art || !tg) return;
+            const W = wrap.clientWidth;
+            if (!W) return;
+            const u = W * 420 / 720 / 728;
+            const em = parseFloat(getComputedStyle(tg).fontSize) || 16;
+            const need = (tg.offsetLeft + tg.offsetWidth + em * 0.6) / u - 745;   // 箭頭尖端在圖片 x≈745
+            wrap.style.setProperty('--hud-ext', String(Math.max(0, Math.ceil(need))));
+        }
+        if (typeof ResizeObserver === 'function' && els.hudWrap) {
+            const hudArrowObserver = new ResizeObserver(fitHudArrow);
+            hudArrowObserver.observe(els.hudWrap);
+            const hudTimeGroup = els.hudBg?.querySelector('.time-group');
+            if (hudTimeGroup) hudArrowObserver.observe(hudTimeGroup);
+            _rpgLifetime.signal.addEventListener('abort', () => hudArrowObserver.disconnect(), { once: true });
         }
 
         // [修復 2026-11-29] 參考小白X（LittleWhiteBox）：監看根元素大小，字型載入完成時也回報。
@@ -16285,6 +17961,127 @@ function _rpgCmdFixFactory(MAP) {
 })();
 
 // ============================================================
+// === MVU 重算本樓時保留前端操作 ===
+// ============================================================
+// MVU 每次重算一樓都複製上一個有效樓層的 variables 再套用本樓指令，玩家在前端做的房間移動、同行切換會被蓋掉。
+// 前端操作由 recordFrontOps 記在本樓 variables.rpg_front_ops；這裡監聽 MVU 的兩個事件把它套回去（前端優先）：
+//   mag_variable_update_ended(新 variables, 套用指令前的複本)：確認這次是「最後一樓從上一樓重算」才套用，並記下這個 variables 物件
+//   mag_before_message_update({ variables })：只處理上面記下的物件，重讀最新的記錄再套一次
+// 全域只留一個（topWindow.__RPG_FRONT_OPS__），handler 在主視窗建立，iframe 被移除後仍有效。
+// _rpgFrontOpsFactory 必須只用自己的參數與 console（用 toString 在主視窗重建），不可以引用 iframe 的任何變數。
+function _rpgFrontOpsFactory(W, KEY, RE_SRC) {
+    const RE = new RegExp(RE_SRC);
+    const passed = new WeakSet();
+    const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    const isObj = (o) => o !== null && typeof o === 'object';
+    const swipeOf = (m) => m?.swipe_id ?? 0;
+    // 最後一樓（assistant）的前端操作記錄；不適用回 null
+    const lastInfo = () => {
+        const chat = W.SillyTavern?.getContext?.()?.chat;
+        if (!Array.isArray(chat) || !chat.length) return null;
+        const last = chat.length - 1;
+        const msg = chat[last];
+        if (!msg || msg.is_user) return null;
+        const rec = msg.variables?.[swipeOf(msg)]?.[KEY];
+        if (!isObj(rec) || rec.mid !== last || !isObj(rec.ops)) return null;
+        return { chat, last, ops: rec.ops };
+    };
+    // MVU 重算時的底稿：往前找第一個 stat_data 與 schema 都不是 undefined 的樓層（同 MVU 的 ft）
+    const prevStat = (chat, last) => {
+        for (let i = last - 1; i >= 0; i--) {
+            const v = chat[i]?.variables?.[swipeOf(chat[i])];
+            if (v && v.stat_data !== undefined && v.schema !== undefined) return v.stat_data;
+        }
+        return undefined;
+    };
+    const apply = (vars, ops) => {
+        let n = 0;
+        for (const [p, v] of Object.entries(ops)) {
+            if (v === undefined || !RE.test(p)) continue;
+            const segs = p.split('.');
+            let cur = vars.stat_data;
+            let ok = isObj(cur);
+            for (let i = 0; ok && i < segs.length - 1; i++) {
+                if (!has(cur, segs[i]) || !isObj(cur[segs[i]])) { ok = false; break; }
+                cur = cur[segs[i]];   // 中間層必須已存在，不建立新角色
+            }
+            if (!ok) continue;
+            cur[segs[segs.length - 1]] = JSON.parse(JSON.stringify(v));
+            n++;
+        }
+        if (n) console.info('[RPG] 保留前端操作', n);
+    };
+    const onEnded = (vars, before) => {
+        try {
+            if (!vars?.stat_data || !before?.stat_data) return;
+            const info = lastInfo();
+            if (!info) return;
+            const prev = prevStat(info.chat, info.last);
+            if (prev === undefined) return;
+            if (JSON.stringify(before.stat_data) !== JSON.stringify(prev)) return;   // 不是「最後一樓從上一樓重算」
+            apply(vars, info.ops);
+            passed.add(vars);
+        } catch (e) {
+            console.warn('[RPG] 保留前端操作失敗', e);
+        }
+    };
+    const onBefore = (ctx) => {
+        try {
+            const vars = ctx?.variables;
+            if (!vars || typeof vars !== 'object' || !passed.has(vars) || !vars.stat_data) return;
+            const info = lastInfo();
+            if (!info) return;
+            apply(vars, info.ops);
+        } catch (e) {
+            console.warn('[RPG] 保留前端操作失敗', e);
+        }
+    };
+    return { onEnded, onBefore };
+}
+
+(function _installFrontOps() {
+    const FRONT_OPS_VERSION = 1;
+    try {
+        let es = null;
+        try { es = topWindow.SillyTavern?.getContext?.()?.eventSource || null; } catch (e) {}
+        if (!es || typeof es.on !== 'function') return;
+        const evEnded = topWindow.Mvu?.events?.VARIABLE_UPDATE_ENDED ?? 'mag_variable_update_ended';
+        const evBefore = topWindow.Mvu?.events?.BEFORE_MESSAGE_UPDATE ?? 'mag_before_message_update';
+        const off = (e, fn) => { try { (es.removeListener || es.off)?.call(es, e, fn); } catch (err) {} };
+        const cur = topWindow.__RPG_FRONT_OPS__;
+        if (cur && cur.version >= FRONT_OPS_VERSION) return;
+        if (cur) {
+            if (typeof cur.onEnded === 'function') off(evEnded, cur.onEnded);
+            if (typeof cur.onBefore === 'function') off(evBefore, cur.onBefore);
+        }
+        let h = null;
+        let inMain = true;
+        try {
+            // 在主視窗建立 handler：iframe 被移除後，監聽仍然有效
+            const factory = new topWindow.Function('return (' + _rpgFrontOpsFactory.toString() + ')')();
+            h = factory(topWindow, FRONT_OPS_KEY, FRONT_OPS_RE_SRC);
+        } catch (e) {
+            console.warn('[RPG] 保留前端操作：無法在主視窗建立 handler，改用 iframe 內的函式', e);
+            inMain = false;
+            h = _rpgFrontOpsFactory(topWindow, FRONT_OPS_KEY, FRONT_OPS_RE_SRC);
+        }
+        es.on(evEnded, h.onEnded);
+        es.on(evBefore, h.onBefore);
+        topWindow.__RPG_FRONT_OPS__ = { version: FRONT_OPS_VERSION, onEnded: h.onEnded, onBefore: h.onBefore };
+        if (!inMain) {
+            _rpgLifetime.signal.addEventListener('abort', () => {
+                if (topWindow.__RPG_FRONT_OPS__?.onEnded !== h.onEnded) return;
+                off(evEnded, h.onEnded);
+                off(evBefore, h.onBefore);
+                topWindow.__RPG_FRONT_OPS__ = null;
+            }, { once: true });
+        }
+    } catch (e) {
+        console.warn('[RPG] 保留前端操作安裝失敗', e);
+    }
+})();
+
+// ============================================================
 // === 生成狀態：直接監聽酒館事件 ===
 // ============================================================
 // 主檔的 iframe 由渲染腳本建立，沒有 eventOn / tavern_events；但和酒館頁面同源，
@@ -16411,9 +18208,10 @@ function _stGenEnd() {
             const imgSrc = char.face || char.img;
             
             item.innerHTML = `
-                <img src="${imgSrc}">
+                <img>
                 <div class="char-grid-name">${char.name}</div>
             `;
+            outfitInitImg(item.querySelector('img'), outfitUrl(char.name, 'face'), imgSrc);
             
             // 綁定點擊跳轉
             item.onclick = () => jumpToStatusChar(char.id);
