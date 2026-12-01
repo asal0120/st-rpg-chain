@@ -16833,6 +16833,7 @@ pauseBgm: async function() {
         document.querySelector('.rpg-v7-root')?.classList.remove('minigame-open');
         setMinigameMobile(false);
         
+        _raidWatchReset();   // 停止攻略對象監看、重載計數歸零
         // 清空 src 釋放資源
         if(frame) setTimeout(() => frame.src = "", 300);
         
@@ -16953,6 +16954,57 @@ const MINIGAME_FREE_URL = "https://raw.githubusercontent.com/asal0120/st-rpg-cha
 
 window.__MINIGAME_CACHE = window.__MINIGAME_CACHE || {};
 
+// === 劇情戰鬥：小遊戲的攻略對象與變量不一致時重新載入 ===
+// 原因：新聊天的「当前攻略对象」初始是「爱娜」；開局頁先把第 0 樓換成開場白，之後才寫入選定開局的變量。
+// 主檔畫面在寫入前就建立，checkRaidStatus 會用初始值開小遊戲；小遊戲只在載入時讀一次，之後變量變了也不會換對手。
+// 小遊戲（miniMVU2.html）把讀到的名字放在 documentElement.dataset.rfTarget；舊版小遊戲沒有這個屬性就什麼都不做。
+// 每 500 ms 比對一次，從 openMinigame 起最多 30 秒；同一個劇情戰鬥最多重載 2 次（關閉小遊戲後歸零）。
+const RAID_WATCH_MS = 500, RAID_WATCH_MAX_MS = 30000, RAID_RELOAD_MAX = 2;
+const _raidWatch = { seq: 0, count: 0, timer: null };
+function _raidWatchStop() { if (_raidWatch.timer) { clearInterval(_raidWatch.timer); _raidWatch.timer = null; } }
+function _raidWatchReset() { _raidWatchStop(); _raidWatch.seq++; _raidWatch.count = 0; }   // 關閉小遊戲：停止監看、計數歸零
+_rpgLifetime.signal.addEventListener('abort', _raidWatchStop, { once: true });
+// openMinigame 開頭呼叫：停掉前一次的監看、換新序號；自由戰鬥不監看、計數歸零
+function _raidWatchBegin(isFree) {
+    _raidWatchStop();
+    _raidWatch.seq++;
+    if (isFree) _raidWatch.count = 0;
+    return _raidWatch.seq;
+}
+// openMinigame 結尾呼叫（劇情戰鬥）：開始監看
+function _raidWatchRun(url, opts, seq, t0) {
+    if (seq !== _raidWatch.seq || _rpgLifetime.signal.aborted) return;
+    _raidWatchStop();
+    const frame = document.getElementById('minigame-frame');
+    const layer = document.getElementById('minigame-layer');
+    if (!frame || !layer) return;
+    // 剛設定 frame.src 時，iframe 裡還是舊文件（初始空白頁或重載前的小遊戲）；等換成新文件才讀 rfTarget
+    let staleDoc = null;
+    try { staleDoc = frame.contentDocument; } catch (e) {}
+    const h = setInterval(() => {
+        const stop = () => { clearInterval(h); if (_raidWatch.timer === h) _raidWatch.timer = null; };
+        if (seq !== _raidWatch.seq || _rpgLifetime.signal.aborted || !frame.isConnected) return stop();
+        if (!layer.classList.contains('active')) { _raidWatch.count = 0; return stop(); }
+        if (Date.now() - t0 > RAID_WATCH_MAX_MS) return stop();
+        if (isGenerating) return;
+        let rt;
+        try {
+            const doc = frame.contentDocument;
+            if (!doc || doc === staleDoc) return;
+            rt = doc.documentElement && doc.documentElement.dataset.rfTarget;
+        } catch (e) { return; }
+        if (rt === undefined) return;   // 舊版小遊戲或還沒載入完成
+        const cur = getVariable('世界.迷宫攻略.当前攻略对象');
+        if (!cur || cur === '非攻略中' || cur === '0' || String(cur) === rt) return;
+        stop();
+        if (_raidWatch.count >= RAID_RELOAD_MAX) { console.log('[RPG] 小遊戲攻略對象與變量仍不一致，已達重載上限'); return; }
+        _raidWatch.count++;
+        console.log(`[RPG] 小遊戲的攻略對象（${rt || '空'}）與目前變量（${cur}）不同，重新載入小遊戲（第 ${_raidWatch.count} 次）`);
+        openMinigame(url, opts).catch(e => console.warn('[RPG] 小遊戲重新載入失敗', e));
+    }, RAID_WATCH_MS);
+    _raidWatch.timer = h;
+}
+
 // [手機小遊戲直式版面 2026-10-14] on：地圖區 3:4、畫布 1080 × 1440；off：恢復 3:2、1080 × 720
 function setMinigameMobile(on) {
     const root = document.querySelector('.rpg-v7-root');
@@ -16965,6 +17017,8 @@ function setMinigameMobile(on) {
 // opts（可選）：{ free: true, enemy: 對手名, send: 結束後是否送訊息 } = 自由戰鬥；沒有 opts = 劇情戰鬥
 async function openMinigame(url, opts) {
     const isFree = !!(opts && opts.free); 
+    const _raidSeq = _raidWatchBegin(isFree);   // 劇情戰鬥的攻略對象監看（見 _raidWatchRun）
+    const _raidT0 = Date.now();
     const layer = document.getElementById('minigame-layer');
     const frame = document.getElementById('minigame-frame');
     const scaler = document.getElementById('minigame-scaler');
@@ -17069,6 +17123,7 @@ htmlText = htmlText.replace('<head>', '<head>' + injectionScript);
     layer.classList.add('active');
     document.querySelector('.rpg-v7-root')?.classList.add('minigame-open');
     window.gameLoopPaused = true;
+    if (!isFree) _raidWatchRun(url, opts, _raidSeq, _raidT0);
 }
 
 // === [防呆] 備援勝利結算函數 ===
@@ -17076,6 +17131,7 @@ function _triggerVictoryFallback(targetName) {
     const layer = document.getElementById('minigame-layer');
     const frame = document.getElementById('minigame-frame');
     
+    _raidWatchReset();   // 停止攻略對象監看、重載計數歸零
     if (layer) layer.classList.remove('active');
     document.querySelector('.rpg-v7-root')?.classList.remove('minigame-open');
     setMinigameMobile(false);

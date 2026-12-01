@@ -2262,6 +2262,8 @@ async function execST(cmd) {
         
         if (!ENEMIES_DB[enemyId]) enemyId = "enemy_1";
         document.documentElement.dataset.rfEnemy = enemyId;   // 電腦版立繪位移用（story-shared.css 依敵人 ID）
+        // 讀到的原始攻略對象名字（給主檔比對用：開局頁先換開場白再寫變量，主檔發現變量和這個值不同時會重新載入小遊戲）
+        document.documentElement.dataset.rfTarget = String(targetName ?? '');
         currentEnemyData = JSON.parse(JSON.stringify(ENEMIES_DB[enemyId]));
         
         // [新增] 應用 BOSS 專屬背景
