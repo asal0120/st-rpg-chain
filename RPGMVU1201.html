@@ -8899,7 +8899,7 @@ async function renderCurrentMemberGallery() {
     try {
         document.body.style.cursor = 'wait';
 
-        await setVar(`世界.妈妈.${charName}.在队状态`, targetState);
+        await setVarFrontOp(`世界.妈妈.${charName}.在队状态`, targetState);   // 前端操作：MVU 重算本樓時保留
 
         if (typeof updateSelectionFromCenter === 'function') {
             await updateSelectionFromCenter(true);
@@ -10537,10 +10537,8 @@ function svxRender() {
         // [增量校正 20261201] 確認文字與主按鈕依 svxConfirmMode：retry（重新解析）或 repair（增量校正）。
         var repair = svxConfirmMode === 'repair';
         var text = repair
-            ? '要增量校正这一楼的变量吗？MVU 会请模型补上遗漏、修正错误，接在这一楼的变量更新后面，再从上一楼的状态重新计算这一楼；本楼在界面上做的操作（邀请、换房间、移动等）也会一起还原。'
-            : content
-            ? '要重新解析这一楼的变量吗？这一楼的变量会先还原成上一楼的状态，再由 MVU 重新解析；本楼在界面上做的操作（邀请、换房间、移动等）也会一起还原。'
-            : '要请 MVU 补上这一楼的变量更新吗？';
+            ? '增量校正后，本楼的部分操作可能会回滚。'
+            : '重新解析后，本楼的部分操作可能会回滚。';
         if (confirm.textContent !== text) confirm.textContent = text;
         var go = document.getElementById('svx-confirm-go');
         if (go) {
@@ -14906,6 +14904,7 @@ previewArea.appendChild(dot);
         try {
             let releaseParty = false;
             await updateVariablesWith(function(variables) {
+                const touched = [];   // 這次實際寫入的路徑（記成前端操作）
                 const read = (path) => getPath(variables, 'stat_data.' + path, undefined)
                     ?? getPath(variables, path, undefined);
                 const prevLoc = normalizeHomeLocation(String(read('世界.位置.家中位置') ?? '')) || '前庭';
@@ -14921,12 +14920,16 @@ previewArea.appendChild(dot);
                         _.set(variables, 'stat_data.' + base + '.在队状态', '否');
                         _.set(variables, 'stat_data.' + base + '.家中位置', '客厅');
                         _.set(variables, 'stat_data.' + base + '.停留轮数', 0);
+                        touched.push(base + '.在队状态', base + '.家中位置', base + '.停留轮数');
                     } else if ((parseInt(read(base + '.状态')) || 0) >= 3) {
                         _.set(variables, 'stat_data.' + base + '.家中位置', target);
                         _.set(variables, 'stat_data.' + base + '.停留轮数', 0);
+                        touched.push(base + '.家中位置', base + '.停留轮数');
                     }
                 });
                 _.set(variables, 'stat_data.世界.位置.家中位置', target);
+                touched.push('世界.位置.家中位置');
+                recordFrontOps(variables, touched);   // 前端操作：MVU 重算本樓時保留
                 return variables;
             }, { type: 'message' });
 
@@ -15483,7 +15486,7 @@ if (_standaloneMatch) {
 }
 
 // [換裝 1130] 目前位置可用的換裝種類（家園模式沒有換裝）
-outfitSetPlace(state.isHome ? null : outfitForPlace(state.location, state.subLocation));
+outfitSetPlace('swim');   // [測試 1201] 暫時一律可換裝；還原：outfitSetPlace(state.isHome ? null : outfitForPlace(state.location, state.subLocation));
 
 const [pLevelRaw, valHP, valATK, valPoints, rank] = playerData;
             let pLevel = parseInt(pLevelRaw) || 0;
@@ -16477,6 +16480,47 @@ function setVar(dotPath, value) {
     );
 }
 
+// === 前端操作記錄：MVU 重算本樓時，由 _installFrontOps 的監聽套回（前端優先）===
+const FRONT_OPS_KEY = 'rpg_front_ops';   // 存在本樓 variables，和 stat_data 同層（不是變量結構的一部分）
+const FRONT_OPS_RE_SRC = '^世界\\.(位置\\.家中位置|妈妈\\.[^.]+\\.(家中位置|在队状态|停留轮数))$';
+const FRONT_OPS_RE = new RegExp(FRONT_OPS_RE_SRC);
+// 最後一則訊息的索引；讀不到回 null
+function _frontOpsLastId() {
+    try {
+        const chat = topWindow.SillyTavern?.getContext?.()?.chat;
+        return Array.isArray(chat) && chat.length ? chat.length - 1 : null;
+    } catch (e) { return null; }
+}
+// 把 paths 目前在 variables.stat_data 的值記進 variables.rpg_front_ops（換樓層就重設）。在 updateVariablesWith 的回呼裡呼叫。
+function recordFrontOps(variables, paths) {
+    try {
+        const mid = _frontOpsLastId();
+        if (mid === null || !variables || typeof variables !== 'object') return;
+        let rec = variables[FRONT_OPS_KEY];
+        if (!rec || typeof rec !== 'object' || rec.mid !== mid || !rec.ops || typeof rec.ops !== 'object') rec = { mid, ops: {} };
+        for (const p of paths) {
+            if (!FRONT_OPS_RE.test(p)) continue;
+            const v = getPath(variables.stat_data, p, undefined);
+            if (v === undefined) continue;
+            rec.ops[p] = JSON.parse(JSON.stringify(v));   // ops 的 key 是整條點路徑字串，不能用 _.set
+        }
+        variables[FRONT_OPS_KEY] = rec;
+    } catch (e) {
+        console.warn('[RPG] 前端操作記錄失敗', e);
+    }
+}
+// 同 setVar，另外記錄為前端操作
+function setVarFrontOp(dotPath, value) {
+    return updateVariablesWith(
+        function(variables) {
+            _.set(variables, 'stat_data.' + dotPath, value);
+            recordFrontOps(variables, [dotPath]);
+            return variables;
+        },
+        { type: 'message' }
+    );
+}
+
 // === 發送訊息並觸發 AI 生成（模擬點擊，不需手動操作）===
 function sendMsgViaDOM(message) {
     try {
@@ -17261,6 +17305,127 @@ function _rpgCmdFixFactory(MAP) {
         }
     } catch (e) {
         console.warn('[RPG] 指令路徑修正安裝失敗', e);
+    }
+})();
+
+// ============================================================
+// === MVU 重算本樓時保留前端操作 ===
+// ============================================================
+// MVU 每次重算一樓都複製上一個有效樓層的 variables 再套用本樓指令，玩家在前端做的房間移動、同行切換會被蓋掉。
+// 前端操作由 recordFrontOps 記在本樓 variables.rpg_front_ops；這裡監聽 MVU 的兩個事件把它套回去（前端優先）：
+//   mag_variable_update_ended(新 variables, 套用指令前的複本)：確認這次是「最後一樓從上一樓重算」才套用，並記下這個 variables 物件
+//   mag_before_message_update({ variables })：只處理上面記下的物件，重讀最新的記錄再套一次
+// 全域只留一個（topWindow.__RPG_FRONT_OPS__），handler 在主視窗建立，iframe 被移除後仍有效。
+// _rpgFrontOpsFactory 必須只用自己的參數與 console（用 toString 在主視窗重建），不可以引用 iframe 的任何變數。
+function _rpgFrontOpsFactory(W, KEY, RE_SRC) {
+    const RE = new RegExp(RE_SRC);
+    const passed = new WeakSet();
+    const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    const isObj = (o) => o !== null && typeof o === 'object';
+    const swipeOf = (m) => m?.swipe_id ?? 0;
+    // 最後一樓（assistant）的前端操作記錄；不適用回 null
+    const lastInfo = () => {
+        const chat = W.SillyTavern?.getContext?.()?.chat;
+        if (!Array.isArray(chat) || !chat.length) return null;
+        const last = chat.length - 1;
+        const msg = chat[last];
+        if (!msg || msg.is_user) return null;
+        const rec = msg.variables?.[swipeOf(msg)]?.[KEY];
+        if (!isObj(rec) || rec.mid !== last || !isObj(rec.ops)) return null;
+        return { chat, last, ops: rec.ops };
+    };
+    // MVU 重算時的底稿：往前找第一個 stat_data 與 schema 都不是 undefined 的樓層（同 MVU 的 ft）
+    const prevStat = (chat, last) => {
+        for (let i = last - 1; i >= 0; i--) {
+            const v = chat[i]?.variables?.[swipeOf(chat[i])];
+            if (v && v.stat_data !== undefined && v.schema !== undefined) return v.stat_data;
+        }
+        return undefined;
+    };
+    const apply = (vars, ops) => {
+        let n = 0;
+        for (const [p, v] of Object.entries(ops)) {
+            if (v === undefined || !RE.test(p)) continue;
+            const segs = p.split('.');
+            let cur = vars.stat_data;
+            let ok = isObj(cur);
+            for (let i = 0; ok && i < segs.length - 1; i++) {
+                if (!has(cur, segs[i]) || !isObj(cur[segs[i]])) { ok = false; break; }
+                cur = cur[segs[i]];   // 中間層必須已存在，不建立新角色
+            }
+            if (!ok) continue;
+            cur[segs[segs.length - 1]] = JSON.parse(JSON.stringify(v));
+            n++;
+        }
+        if (n) console.info('[RPG] 保留前端操作', n);
+    };
+    const onEnded = (vars, before) => {
+        try {
+            if (!vars?.stat_data || !before?.stat_data) return;
+            const info = lastInfo();
+            if (!info) return;
+            const prev = prevStat(info.chat, info.last);
+            if (prev === undefined) return;
+            if (JSON.stringify(before.stat_data) !== JSON.stringify(prev)) return;   // 不是「最後一樓從上一樓重算」
+            apply(vars, info.ops);
+            passed.add(vars);
+        } catch (e) {
+            console.warn('[RPG] 保留前端操作失敗', e);
+        }
+    };
+    const onBefore = (ctx) => {
+        try {
+            const vars = ctx?.variables;
+            if (!vars || typeof vars !== 'object' || !passed.has(vars) || !vars.stat_data) return;
+            const info = lastInfo();
+            if (!info) return;
+            apply(vars, info.ops);
+        } catch (e) {
+            console.warn('[RPG] 保留前端操作失敗', e);
+        }
+    };
+    return { onEnded, onBefore };
+}
+
+(function _installFrontOps() {
+    const FRONT_OPS_VERSION = 1;
+    try {
+        let es = null;
+        try { es = topWindow.SillyTavern?.getContext?.()?.eventSource || null; } catch (e) {}
+        if (!es || typeof es.on !== 'function') return;
+        const evEnded = topWindow.Mvu?.events?.VARIABLE_UPDATE_ENDED ?? 'mag_variable_update_ended';
+        const evBefore = topWindow.Mvu?.events?.BEFORE_MESSAGE_UPDATE ?? 'mag_before_message_update';
+        const off = (e, fn) => { try { (es.removeListener || es.off)?.call(es, e, fn); } catch (err) {} };
+        const cur = topWindow.__RPG_FRONT_OPS__;
+        if (cur && cur.version >= FRONT_OPS_VERSION) return;
+        if (cur) {
+            if (typeof cur.onEnded === 'function') off(evEnded, cur.onEnded);
+            if (typeof cur.onBefore === 'function') off(evBefore, cur.onBefore);
+        }
+        let h = null;
+        let inMain = true;
+        try {
+            // 在主視窗建立 handler：iframe 被移除後，監聽仍然有效
+            const factory = new topWindow.Function('return (' + _rpgFrontOpsFactory.toString() + ')')();
+            h = factory(topWindow, FRONT_OPS_KEY, FRONT_OPS_RE_SRC);
+        } catch (e) {
+            console.warn('[RPG] 保留前端操作：無法在主視窗建立 handler，改用 iframe 內的函式', e);
+            inMain = false;
+            h = _rpgFrontOpsFactory(topWindow, FRONT_OPS_KEY, FRONT_OPS_RE_SRC);
+        }
+        es.on(evEnded, h.onEnded);
+        es.on(evBefore, h.onBefore);
+        topWindow.__RPG_FRONT_OPS__ = { version: FRONT_OPS_VERSION, onEnded: h.onEnded, onBefore: h.onBefore };
+        if (!inMain) {
+            _rpgLifetime.signal.addEventListener('abort', () => {
+                if (topWindow.__RPG_FRONT_OPS__?.onEnded !== h.onEnded) return;
+                off(evEnded, h.onEnded);
+                off(evBefore, h.onBefore);
+                topWindow.__RPG_FRONT_OPS__ = null;
+            }, { once: true });
+        }
+    } catch (e) {
+        console.warn('[RPG] 保留前端操作安裝失敗', e);
     }
 })();
 
