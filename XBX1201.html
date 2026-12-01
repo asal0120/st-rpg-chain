@@ -11323,7 +11323,9 @@ if (typeof window.setLayout === 'function') {
             const doc = topWindow.document;
             const widget = doc.querySelector('.xb-nd-img[data-slot-id="' + esc + '"]') || doc.querySelector('.xb-nd-img[data-img-id="' + esc + '"]');
             if (widget) {
-                if (widget.dataset.state === 'failed') return { status: 'none' };
+                // [宿主失敗 1201] 小白X 只在同一頁沒有進行中的生成時才把宿主圖卡標成 failed（圖已失敗或已中斷）；
+                // 生圖進行中宿主圖卡是 pending。所以 failed 直接回報失敗，不再等或查圖庫。
+                if (widget.dataset.state === 'failed') return { status: 'failed' };
                 const img = widget.querySelector('img');
                 if (img?.getAttribute('src')?.trim() && img.src && !img.src.endsWith('/')) return { status: 'ok', url: img.src };
             }
