@@ -3239,6 +3239,9 @@ html:not(.rpg-classic) .rpg-v7-root :is(.bag-scaler, .quest-scaler) .cat-btn {
     pointer-events: none;
     filter: drop-shadow(0 0 10px rgba(0, 0, 0, 0.6));
 }
+/* [換裝淡化 1202] 換裝時的舊圖複本（同樣有 home-char-portrait，位置大小相同），淡出後由 JS 移除 */
+.rpg-v7-root .home-char-portrait-old { transition: opacity .3s ease; }
+.rpg-v7-root .home-char-portrait-old.is-out { opacity: 0; }
 .home-char-hit {
     position: absolute;
     top: 0;
@@ -6900,7 +6903,7 @@ html:not(.rpg-classic) .rpg-v7-root .bag-scaler .item-delete-btn:hover .rpg-ico 
     display: none;
     position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
     box-sizing: border-box; width: min(calc(100% - 20px), 36rem); max-height: var(--svx-max, 360px);
-    overflow-y: auto; overscroll-behavior: contain;
+    overflow-y: auto;   /* 1202：不用 overscroll-behavior: contain，捲到頂端／底端時帶動外面的頁面 */
     border: 1px solid var(--sv-line); border-radius: 3px;
     background: linear-gradient(var(--sv-bg), var(--sv-bg)), var(--sv-pop-bg);
     box-shadow: inset 0 0 0 3px var(--sv-pop-bg), inset 0 0 0 4px var(--sv-line-soft), 0 12px 32px rgba(0, 0, 0, .5);
@@ -8538,6 +8541,31 @@ function outfitSetImg(el, outfit, normal) {
         delete el.dataset.outfitSrc; delete el.dataset.normalSrc; el.src = normal;
     }
 }
+// [換裝淡化 1202] 家園角色面板換裝時交叉淡化：換圖前先把目前的 <img> 複製一份（舊圖）疊在上面，
+// 新圖載入（decode）完成後讓舊圖淡出、再移除。只有 el 已經顯示圖片、而且這次真的會換圖時才淡化；其他情況等於 outfitSetImg。
+// 複本插在 el 後面（.home-char-hit 之前）：在立繪上面、按鈕與選單下面。複本沒有 data-*-src，error 監聽不會動到它。
+function outfitCrossfadeImg(el, outfit, normal) {
+    const willChange = outfit ? el.dataset.outfitSrc !== outfit : !!el.dataset.outfitSrc;
+    const parent = el.parentNode;
+    if (!willChange || !parent || !(el.complete && el.naturalWidth > 0)) { outfitSetImg(el, outfit, normal); return; }
+    parent.querySelectorAll('.home-char-portrait-old').forEach(o => o.remove());
+    const old = el.cloneNode(false);
+    old.classList.add('home-char-portrait-old');
+    delete old.dataset.normalSrc; delete old.dataset.outfitSrc;
+    old.alt = ''; old.setAttribute('aria-hidden', 'true');
+    el.after(old);
+    outfitSetImg(el, outfit, normal);
+    // 淡出開始後才計時移除（解碼慢時不會在淡出前就消失）；解碼 1.5 秒沒有結果也開始淡出
+    let faded = false;
+    const fade = () => { if (faded) return; faded = true; requestAnimationFrame(() => {
+        if (!old.isConnected) return;
+        old.addEventListener('transitionend', () => old.remove(), { once: true });
+        old.classList.add('is-out');
+        setTimeout(() => old.remove(), 450);
+    }); };
+    (el.decode ? el.decode() : Promise.resolve()).then(fade, fade);
+    setTimeout(fade, 1500);
+}
 const outfitIsOn = () => !!(outfitPlace && outfitOnMap()[outfitPlace]);
 const outfitMapSig = () => _outfitMapIds.map(id => outfitUrl(id, 'map') || '').join('|');
 
@@ -8593,7 +8621,7 @@ function outfitRefreshHomePanel() {
     const name = panel.dataset.char, nsfw = panel.dataset.nsfw;
     const data = charIdToData.get(charNameToId.get(name));
     const portrait = panel.querySelector('.home-char-portrait');
-    if (nsfw === '0' && data && portrait) outfitSetImg(portrait, outfitUrl(name, 'img'), data.img);
+    if (nsfw === '0' && data && portrait) outfitCrossfadeImg(portrait, outfitUrl(name, 'img'), data.img);   // [換裝淡化 1202]
     const btn = panel.querySelector('.outfit-toggle-home');
     if (btn) {
         btn.hidden = !(outfitPlace && nsfw === '0' && outfitAsset(name, 'img') === 'ok');
@@ -10480,14 +10508,37 @@ function svxSetPill(e, text, kind) {
 }
 function svxState(name, on) { var p = document.getElementById('state-viewer-panel'); if (p) p.classList.toggle(name, !!on); }
 function svxHas(name) { var p = document.getElementById('state-viewer-panel'); return !!(p && p.classList.contains(name)); }
+// [變量浮層 1202] 酒館聊天區可見範圍的頂端，換算成這個 iframe 內的 y（getBoundingClientRect 的座標）。
+// 聊天區的找法與 pgScroller() 相同：#chat；找不到時往外找第一個 overflowY 為 auto/scroll 的祖先；再找不到用宿主視窗頂端 0。
+// 沒有 frameElement（不在 iframe 裡）、跨來源或出錯時回傳 null。
+function svxVisibleTopInFrame() {
+    try {
+        var fe = window.frameElement;
+        if (!fe) return null;
+        var sc = null, chat = fe.parentElement && fe.parentElement.closest ? fe.parentElement.closest('#chat') : null;
+        if (chat && chat.clientHeight > 0) sc = chat;
+        else {
+            for (var el = fe.parentElement; el && el.nodeType === 1; el = el.parentElement) {
+                var st = el.ownerDocument.defaultView.getComputedStyle(el);
+                if (/(auto|scroll)/.test(st.overflowY) && el.clientHeight > 0) { sc = el; break; }
+            }
+        }
+        var hostTop = sc ? sc.getBoundingClientRect().top : 0;
+        return hostTop - fe.getBoundingClientRect().top;
+    } catch (err) { return null; }
+}
 function svxSetOpen(open) {
     var e = svxEls();
     if (!e.panel) return;
     if (open) {
-        // 浮層最高到紙張頂端（不蓋到地圖）；空間太小時至少 140px。
+        // [變量浮層 1202] 浮層最高到紙張頂端（不蓋到地圖），也不超出酒館聊天區的可見範圍頂端（正文很長時紙張頂端在畫面外）；
+        // 兩個上限取較小值，空間太小時至少 140px。
         var root = e.panel.closest('.rpg-v7-root');
         var top = root && (root.querySelector('.mvu-paper-space') || root.querySelector('.text-area'));
-        var avail = e.panel.getBoundingClientRect().top - (top ? top.getBoundingClientRect().top : 0) - 12;
+        var panelTop = e.panel.getBoundingClientRect().top;
+        var avail = panelTop - (top ? top.getBoundingClientRect().top : 0) - 12;
+        var visTop = svxVisibleTopInFrame();
+        if (visTop !== null) avail = Math.min(avail, panelTop - visTop - 12);
         e.pop.style.setProperty('--svx-max', Math.max(140, Math.round(avail)) + 'px');
     }
     e.panel.classList.toggle('is-open', !!open);
