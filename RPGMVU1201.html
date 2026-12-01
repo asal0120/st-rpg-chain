@@ -489,6 +489,9 @@ html:not(.rpg-classic) .rpg-v7-root .outfit-toggle.on::before { opacity: 1; }
 /* 隊伍頁：立繪右下角 */
 html .rpg-v7-root .status-scaler .outfit-toggle.outfit-toggle-status { position: absolute; right: 26px; bottom: 26px; width: 70px; height: 70px; z-index: 30; cursor: pointer; }
 html .rpg-v7-root .status-scaler .outfit-toggle.outfit-toggle-status svg { width: 38px; height: 38px; }
+/* 像素家園角色面板：map-area 右下角。大小（36px）和下邊距（60px＝收縮鈕下邊距 12 + 36 + 間距 12）和非像素模式的地圖換裝鈕相同，
+   右邊距＝地圖鈕的左邊距（party-wrap 的 left）。面板本身不擋點擊，鈕要自己開 pointer-events，層級高於 .home-char-hit */
+html .rpg-v7-root .home-char-panel .outfit-toggle.outfit-toggle-home { position: absolute; right: clamp(6px, 1.2vw, 18px); bottom: 12px; z-index: 200; pointer-events: auto; cursor: pointer; }
 html:not(.rpg-classic) .rpg-v7-root .hud-toggle-btn {
     border-color: transparent; background: var(--study-panel, #191c22); box-shadow: none;
 }
@@ -1503,9 +1506,25 @@ html:not(.rpg-classic) .rpg-v7-root :is(.bag-scaler, .quest-scaler) .cat-btn {
     }
 
     /* 當父容器被標記為 minimized 時，滑動層向左完全收起 */
-    .hud-wrap.minimized .hud-slider {
-        transform: translateX(-100%); /* 完全移出畫面 */
+    /* HUD 圖（784×728）用 border-image 拼接，讓箭頭跟著文字延長：
+       左段 0–440 固定、中段 440–540 重複（整欄只有箭頭軸、每欄形狀相同）、右段 540–784 固定（箭頭尖端）。
+       --hud-u＝一個圖片像素的實際長度（圖高 = HUD 高，所以 u = HUD 寬 × 420 / 720 / 728）；
+       --hud-ext＝延長量（圖片像素），由 fitHudArrow() 設在 #hud-wrap；文字放得下時是 0，畫面和原本相同。
+       收合時多移延長的長度，箭頭才會完全移出畫面。 */
+    .hud-wrap { container-type: inline-size; }
+    .hud-slider { --hud-u: calc(100cqw * 420 / 720 / 728); }
+    .hud-art {
+        position: absolute; left: 0; top: 0; height: 100%;
+        width: calc((784 + var(--hud-ext, 0)) * var(--hud-u));
+        box-sizing: border-box; pointer-events: none;
+        border-style: solid; border-color: transparent;
+        border-width: 0 calc(244 * var(--hud-u)) 0 calc(440 * var(--hud-u));
+        border-image-slice: 0 244 0 440 fill;
+        border-image-repeat: round stretch;
     }
+    .hud-wrap.minimized .hud-slider { transform: translateX(calc(-100% - var(--hud-ext, 0) * var(--hud-u))); }
+    .hud-clock { margin-left: 0.6em; }
+    .hud-label.hud-colon { margin: 0 0.1em; }
 
     .hud-bg {
         width: 100%;
@@ -3315,12 +3334,12 @@ html:not(.rpg-classic) .rpg-v7-root :is(.bag-scaler, .quest-scaler) .cat-btn {
 .rpg-v7-root .map-area.pixel-home-loading .home-nav-arrow,
 .rpg-v7-root .map-area.pixel-home-loading .party-wrap { display: none !important; }
 
-/* --- 像素家園（含讀取中）：電腦版隱藏左上 HUD，頂欄中間顯示日期（只顯示，不能點）。
-   根元素的 pixel-home-on 由 syncPixelHomeTopbar() 設定 --- */
-.rpg-v7-root.pixel-home-on:not(.mobile-layout) .map-topbar .hud-toggle-btn,
-.rpg-v7-root.pixel-home-on:not(.mobile-layout) .map-area .hud-wrap { display: none !important; }
-.rpg-v7-root.pixel-home-on:not(.mobile-layout) .map-topbar .menu-wrap { margin-left: auto; }
-.rpg-v7-root.pixel-home-on:not(.mobile-layout) .topbar-date-strip {
+/* --- 家園（含舊版家園、像素場景與其讀取中）：電腦版隱藏左上 HUD，頂欄中間顯示日期（只顯示，不能點）。
+   根元素的 home-topbar-on 由 syncHomeTopbar() 設定 --- */
+.rpg-v7-root.home-topbar-on:not(.mobile-layout) .map-topbar .hud-toggle-btn,
+.rpg-v7-root.home-topbar-on:not(.mobile-layout) .map-area .hud-wrap { display: none !important; }
+.rpg-v7-root.home-topbar-on:not(.mobile-layout) .map-topbar .menu-wrap { margin-left: auto; }
+.rpg-v7-root.home-topbar-on:not(.mobile-layout) .topbar-date-strip {
     display: flex;
     align-items: center;
     position: absolute;
@@ -3336,7 +3355,7 @@ html:not(.rpg-classic) .rpg-v7-root :is(.bag-scaler, .quest-scaler) .cat-btn {
     letter-spacing: 2px;
     color: var(--text-color);
 }
-.rpg-v7-root.pixel-home-on:not(.mobile-layout) .topbar-date-strip .tds-chev { display: none; }
+.rpg-v7-root.home-topbar-on:not(.mobile-layout) .topbar-date-strip .tds-chev { display: none; }
 
 /* --- 像素家園的讀取畫面：開啟角色卡時，像素開關與 pixel-home.js 都要非同步載入，
    這段時間蓋住舊版家園畫面（背景圖），像素場景出現後淡出。第 19 層：在像素場景（20）與 HUD（85）之下 --- */
@@ -3574,6 +3593,117 @@ html:not(.rpg-classic) .rpg-v7-root :is(.bag-scaler, .quest-scaler) .cat-btn {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
     /* [修復] 移除 animation，改由 JS 控制首次出現動畫，避免重複 sync 導致閃爍 */
 }
+
+/* === 家園小地圖（2026-12-01）===
+   入口鈕貼在位置名牌右邊：名牌是 left:50% + translateX(-50%) 置中、寬度會變（輪播），所以按鈕自己 left:50%，
+   用 JS 寫進來的 --home-mm-lw（名牌寬）／--home-mm-lh（名牌高）算位置。面板放在 .map-area 內、蓋住整個地圖區（z 195：
+   名牌 180、人數超限清單 181、方向鍵 170、角色面板與像素場景之上；狀態／背包／任務等界面層 200 以上之下）。 */
+.home-minimap-btn {
+    position: absolute; left: 50%; top: 10px; z-index: 180;
+    width: 38px; height: var(--home-mm-lh, 36px); box-sizing: border-box; padding: 0;
+    transform: translateX(calc(var(--home-mm-lw, 120px) / 2 + 6px));
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(to bottom, rgba(42, 37, 34, 0.95), rgba(26, 21, 18, 0.95));
+    border: 1px solid #8a734b; border-bottom: 2px solid #ffaa00; border-radius: 4px; color: #ffcc66; cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6); transition: border-color .15s, color .15s;
+}
+.home-minimap-btn::before { content: ""; position: absolute; inset: -8px -3px; }   /* 觸控時加大點擊範圍（左右不超過和名牌的間距） */
+.home-minimap-btn:hover { border-color: #ffcc66; color: #fff3d0; }
+.home-minimap-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.rpg-v7-root.mobile-layout .home-minimap-btn {
+    top: 6px; width: 24px; border-bottom-width: 1px;
+    transform: translateX(calc(var(--home-mm-lw, 80px) / 2 + 4px));
+}
+.rpg-v7-root.mobile-layout .home-minimap-btn svg { width: 15px; height: 15px; }
+/* 手機版地圖區平常 3:2 太矮，小地圖開著時改 3:4（同 topbar-sheet-open） */
+.rpg-v7-root.mobile-layout.home-minimap-open .map-area { aspect-ratio: 3 / 4; }
+
+.home-mm-panel {
+    position: absolute; inset: 0; z-index: 195; box-sizing: border-box; display: flex; flex-direction: column;
+    --fs: max(14px, calc(14 * var(--home-u))); --fs-s: max(11px, calc(11 * var(--home-u)));
+    --gap: max(5px, calc(5 * var(--home-u))); --chip: max(40px, calc(40 * var(--home-u)));
+    gap: max(6px, calc(6 * var(--home-u))); padding: max(8px, calc(8 * var(--home-u))) max(12px, calc(12 * var(--home-u)));
+    background: linear-gradient(to bottom, #2a2522, #15110f); border-top: 3px solid #ffaa00;
+    color: #d0c8b6; font-family: "Noto Serif SC", "Noto Serif TC", serif; animation: homeMmFade .2s ease;
+}
+@keyframes homeMmFade { from { opacity: 0; } to { opacity: 1; } }
+.rpg-v7-root.mobile-layout .home-mm-panel { --fs: 10px; --fs-s: 9px; --gap: 2px; --chip: 30px; gap: 4px; padding: 4px 5px 5px; border-top-width: 2px; }
+
+/* 標題列：平常顯示標題；選取角色、滑鼠移到房間、觸控選取房間時換成資訊與「前往」 */
+.home-mm-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: max(30px, calc(30 * var(--home-u)));
+    padding-bottom: 4px; border-bottom: 1px solid rgba(138, 115, 75, 0.4); }
+.rpg-v7-root.mobile-layout .home-mm-head { min-height: 26px; gap: 4px; padding-bottom: 3px; }
+.home-mm-info { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs); color: #c9bfa8; }
+.rpg-v7-root.mobile-layout .home-mm-info { font-size: 12px; }
+.home-mm-info .home-mm-title { color: #ffcc66; font-weight: bold; letter-spacing: 2px; font-size: max(16px, calc(16 * var(--home-u))); }
+.rpg-v7-root.mobile-layout .home-mm-info .home-mm-title { font-size: 13px; letter-spacing: 1px; }
+.home-mm-info b { color: #ffcc66; }
+.home-mm-info .home-mm-ppl { color: #a8e6cf; }
+.home-mm-go { flex: none; background: linear-gradient(to bottom, rgba(138, 115, 75, 0.55), rgba(42, 37, 34, 0.95));
+    border: 1px solid #ffaa00; color: #ffcc66; border-radius: 4px; padding: 3px 14px; cursor: pointer; font: inherit;
+    font-size: var(--fs); letter-spacing: 1px; }
+.rpg-v7-root.mobile-layout .home-mm-go { font-size: 12px; padding: 3px 10px; }
+.home-mm-go:hover:not(:disabled) { color: #fff3d0; box-shadow: 0 0 8px rgba(255, 170, 0, 0.35); }
+.home-mm-go:disabled { opacity: .45; cursor: default; color: #a09880; border-color: #8a734b; }
+.home-mm-close { flex: none; background: none; border: none; color: #a09880; cursor: pointer; line-height: 1; padding: 2px 6px;
+    font: inherit; font-size: max(18px, calc(18 * var(--home-u))); }
+.rpg-v7-root.mobile-layout .home-mm-close { font-size: 16px; padding: 2px 4px; }
+.home-mm-close:hover { color: #ffcc66; }
+
+/* 角色列 */
+.home-mm-roster { flex: none; display: flex; justify-content: center; gap: max(8px, calc(8 * var(--home-u))); }
+.rpg-v7-root.mobile-layout .home-mm-roster { gap: 1px; }
+.home-mm-chip { display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: none; padding: 2px;
+    cursor: pointer; color: #a09880; font: inherit; font-size: var(--fs-s); line-height: 1.15; }
+.rpg-v7-root.mobile-layout .home-mm-chip { flex: 1 1 0; min-width: 0; padding: 1px 0; letter-spacing: -0.7px; }
+.home-mm-chip > .home-mm-nm { max-width: 100%; overflow: hidden; white-space: nowrap; }
+.home-mm-chip .home-mm-face { --sz: var(--chip); }
+.home-mm-chip:hover, .home-mm-chip.sel { color: #ffcc66; }
+.home-mm-chip.sel .home-mm-face { box-shadow: 0 0 0 2px #ffcc66; }
+.home-mm-chip.out .home-mm-face { opacity: .4; filter: grayscale(.6); }
+.home-mm-chip .home-mm-tag { font-size: 0.9em; color: #8fbf9f; }
+.home-mm-chip.out .home-mm-tag { color: #7a7262; }
+
+/* 頭像：隊伍頁頭像輪播的 face（圓形；img 依兩眼位置用百分比裁切）；讀不到時顯示名字第一個字 */
+.home-mm-face { --sz: 24px; position: relative; width: var(--sz); height: var(--sz); border-radius: 50%; flex: none; box-sizing: border-box;
+    display: inline-flex; align-items: center; justify-content: center; overflow: hidden;
+    background: #5a524a; color: #e8e8e8; border: 1px solid rgba(255, 220, 160, 0.35);
+    font-size: calc(var(--sz) * 0.5); line-height: 1; font-family: "Noto Sans SC", sans-serif; }
+.home-mm-face.img { color: transparent; background-color: #3a332c; }
+.home-mm-face img { position: absolute; max-width: none; display: block; pointer-events: none; user-select: none; }
+.home-mm-face.hl { box-shadow: 0 0 0 2px #ffcc66; }
+.home-mm-more { font-size: var(--fs-s); color: #a8e6cf; align-self: center; }
+
+/* 樓層：動態版面，每層是幾列 flex；格子寬度、列高度由 homeMmLayout() 算好寫進 style */
+.home-mm-floors { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: max(6px, calc(6 * var(--home-u))); }
+.rpg-v7-root.mobile-layout .home-mm-floors { gap: 4px; }
+.home-mm-floor { flex: none; min-height: 0; display: grid; grid-template-columns: max(30px, calc(30 * var(--home-u))) minmax(0, 1fr); gap: var(--gap); }
+.rpg-v7-root.mobile-layout .home-mm-floor { grid-template-columns: 12px minmax(0, 1fr); }
+.home-mm-rows { min-width: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.home-mm-row { display: flex; gap: var(--gap); min-width: 0; }
+.home-mm-row > * { flex: none; }
+.home-mm-flabel { display: flex; align-items: center; justify-content: center; color: #8a734b; font-size: var(--fs-s);
+    border-right: 1px solid rgba(138, 115, 75, 0.35); writing-mode: vertical-rl; letter-spacing: 2px; }
+.rpg-v7-root.mobile-layout .home-mm-flabel { letter-spacing: 0; font-size: 9px; }
+
+.home-mm-cell { position: relative; min-height: 0; box-sizing: border-box; padding: 3px 4px 4px; overflow: hidden;
+    display: flex; flex-direction: column; gap: 2px; border-radius: 3px; cursor: pointer;
+    background: rgba(255, 240, 210, 0.05); border: 1px solid rgba(138, 115, 75, 0.45); transition: background .15s, border-color .15s; }
+.rpg-v7-root.mobile-layout .home-mm-cell { padding: 1px 1px 2px 2px; gap: 1px; }
+.home-mm-cell .home-mm-nm { flex: none; font-size: var(--fs); color: #c9bfa8; white-space: nowrap; overflow: hidden; line-height: 1.2; }
+.rpg-v7-root.mobile-layout .home-mm-cell .home-mm-nm { font-size: 9.5px; letter-spacing: -0.5px; }
+.home-mm-cell .home-mm-faces { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 2px; }
+.home-mm-cell:hover, .home-mm-cell.pick { background: rgba(255, 204, 102, 0.12); border-color: #c9a25e; }
+.home-mm-cell.pick { border-style: dashed; border-color: #ffcc66; }
+.home-mm-cell.yard { background: rgba(120, 160, 100, 0.08); border-style: dashed; border-color: rgba(130, 160, 110, 0.5); }
+.home-mm-cell.yard:hover, .home-mm-cell.yard.pick { background: rgba(140, 190, 120, 0.16); border-color: #a8c890; }
+.home-mm-cell.here { border: 1px solid #ffaa00; background: rgba(255, 170, 0, 0.12); cursor: default; }
+.home-mm-cell.here .home-mm-nm { color: #ffcc66; }
+.home-mm-cell.stairs { cursor: default; background: none; border: 1px dashed rgba(138, 115, 75, 0.3); align-items: center; justify-content: center; }
+.home-mm-cell.stairs .home-mm-nm { color: #6f6553; font-size: var(--fs-s); }
+/* 找到的角色：金框＋輕微晃動（不用閃光） */
+.home-mm-cell.found { border: 2px solid #ffcc66; box-shadow: 0 0 10px rgba(255, 204, 102, 0.45); animation: homeMmNudge 1.4s ease-in-out infinite; }
+@keyframes homeMmNudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
 
 /* [修復] 僅首次出現時播放動畫（由 JS 添加此 class） */
 .home-location-label.fade-in {
@@ -6293,6 +6423,7 @@ html:not(.rpg-classic) .rpg-v7-root .bag-scaler .item-delete-btn:hover .rpg-ico 
         <div class="hud-wrap" id="hud-wrap">
             <div class="hud-slider"> 
                 <div class="hud-bg" id="hud-bg">
+                    <div class="hud-art" id="hud-art"></div>
                     <div class="hud-element time-group">
                         <span class="hud-value" id="hud-time">读取中...</span>
                     </div>
@@ -8297,13 +8428,14 @@ function nextImgUrl(url) {
 }
 
 // CSS 背景圖沒有載入失敗的事件：另外用 Image 載入同一個網址（和背景共用瀏覽器快取），失敗就換下一個
-function setBgImage(el, url) {
-    el.style.backgroundImage = url ? `url('${url}')` : '';
+// prop：要設定的樣式屬性（預設 backgroundImage；HUD 箭頭用 borderImageSource）
+function setBgImage(el, url, prop = 'backgroundImage') {
+    el.style[prop] = url ? `url('${url}')` : '';
     if (!url || !_imgAlts.has(url)) return;
     const probe = new Image();
     probe.onerror = () => {
         const next = nextImgUrl(url);
-        if (next && el.style.backgroundImage.includes(url)) setBgImage(el, next);
+        if (next && el.style[prop].includes(url)) setBgImage(el, next, prop);
     };
     probe.src = url;
 }
@@ -8332,6 +8464,7 @@ document.addEventListener('error', (e) => {
 // 或子地点含 subPlaces（世界書的子地点名稱）或 include（AI 自訂子地点的關鍵詞）任一詞 → 可以換裝。子地点是「家」時不能換。
 // 種類是參數；開關在 RPG_GLOBAL_STATE.outfitOn（{ 種類: true }），存 localStorage rpgOutfit。
 // 圖片 party/<鍵名>/<種類>/<map|face|img>.webp 在 GitHub，另有 imgchest／catbox（OUTFIT_HOSTS）；只在 outfitPlace 不是 null 時才預載。
+// 常駐換裝：OUTFIT_FORCE 有值時不看上面的地點規則，任何地點（含家園）都用該種類；設成 null 就照地點規則（OUTFITS）。
 // ============================================================
 const OUTFITS = {
     swim: {
@@ -8342,6 +8475,8 @@ const OUTFITS = {
         excludePlaces: ['巡礼浅滩'],
     },
 };
+// [換裝 1201] 常駐換裝：有值時不看地點，一律用這個種類（家園也可以換）；設成 null 就還原成地點判斷（OUTFITS 的規則）
+const OUTFIT_FORCE = 'swim';
 const OUTFIT_CHAR_KEYS = { '爱娜': 'aina', '琳': 'lin', '米拉露恩': 'miralune', '黛芬妮': 'daphne', '芙蕾嘉': 'freya',
                            '穗': 'sui', '莉迪娅': 'lydia', '璐法': 'lufa', '奈芙蒂': 'nefti' };   // 主角沒有換裝
 const OUTFIT_PREF_KEY = 'rpgOutfit';
@@ -8481,9 +8616,35 @@ function outfitRefreshStatusBtn(data, isDataTab) {
     btn.classList.toggle('on', outfitIsOn());
 }
 
-// 換裝狀態、outfitPlace 或圖片可用性改變時更新：地圖鈕與立繪、隊伍頁的鈕／頭像／大立繪、角色格狀選單
+// [換裝 1201] 換裝開著時，先讀好每位角色的大立繪（隊伍頁與家園角色面板用）和隊伍頁角色的頭像：
+// 切換角色、點家園角色時 outfitUrl 就拿得到換裝圖，不會先顯示原圖。
+// outfitAsset 有快取（同一張只請求一次），onload 再呼叫 refreshOutfitUI 時不會重複請求。換裝關著時不預載。
+function outfitPreloadParty() {
+    if (!outfitIsOn()) return;
+    Object.keys(OUTFIT_CHAR_KEYS).forEach(name => outfitAsset(name, 'img'));
+    activePartyData.forEach(c => { if (OUTFIT_CHAR_KEYS[c.name]) outfitAsset(c.name, 'face'); });
+}
+
+// 家園角色面板（開著時）：非 NSFW 的立繪跟著換裝；換裝鈕只在非 NSFW 且該角色的 img 讀得到時顯示。
+// 面板的 dataset：char＝角色名稱、nsfw＝'1'／'0'（XBX 讀到 NSFW 狀態之前沒有，此時不動立繪也不顯示鈕）
+function outfitRefreshHomePanel() {
+    const panel = document.querySelector('.home-char-panel');
+    if (!panel) return;
+    const name = panel.dataset.char, nsfw = panel.dataset.nsfw;
+    const data = charIdToData.get(charNameToId.get(name));
+    const portrait = panel.querySelector('.home-char-portrait');
+    if (nsfw === '0' && data && portrait) outfitSetImg(portrait, outfitUrl(name, 'img'), data.img);
+    const btn = panel.querySelector('.outfit-toggle-home');
+    if (btn) {
+        btn.hidden = !(outfitPlace && nsfw === '0' && outfitAsset(name, 'img') === 'ok');
+        btn.classList.toggle('on', outfitIsOn());
+    }
+}
+
+// 換裝狀態、outfitPlace 或圖片可用性改變時更新：地圖鈕與立繪、隊伍頁的鈕／頭像／大立繪、角色格狀選單、家園角色面板
 function refreshOutfitUI() {
     try {
+        outfitPreloadParty();
         // 地圖：簽名沒變就不重畫；立繪收縮中時不重畫（展開時會重畫）
         if (_outfitMapIds.length && outfitMapSig() !== _outfitMapSig && state.lastPartyIds?.length
             && !document.querySelector('.party-wrap')?.classList.contains('minimized')) {
@@ -8513,6 +8674,7 @@ function refreshOutfitUI() {
                 if (c && im) outfitSetImg(im, outfitUrl(c.name, 'face'), c.face || c.img);
             });
         }
+        outfitRefreshHomePanel();
     } catch (e) { console.warn('[換裝] refreshOutfitUI 失敗:', e); }
 }
 
@@ -8940,6 +9102,7 @@ async function renderCurrentMemberGallery() {
             activePartyData.push(...results.filter(r => r.ok).map(r => r.char));
         }
 
+        outfitPreloadParty();   // [換裝 1201] activePartyData 更新後預載（換裝開著時）
         renderFaces();
         // 將最後一個卡片移到最前面，使 p1 (玩家) 落在 index 1 的中心位置
         // 需要 >= 2 人才執行 (1人時 centerIndex=0 已正確; 2人或以上都需要旋轉)
@@ -10948,6 +11111,12 @@ if (typeof window.setLayout === 'function') {
     const PLUG_BREAK_HTML = '<p class="rpg-scene-break" role="separator"></p>';
     const PLUG_BREAK_LINE = /^(?:－{2,}|-{3,})$/;
     const plugGenerating = () => isGenerating || _stGenActive;
+    // [等圖 1201] 小白X 等待用的時間常數（毫秒／次數），集中在這裡。
+    const PLUG_LATE_MAX_TRIES = 30;                       // 等小白X 載入完成（ready）：每秒一次，最多 30 次
+    const PLUG_FB_NONE_DELAYS = [500, 1500, 3000, 6000];  // 圖庫沒有紀錄（none）：第 1~4 次重試的間隔，用完就顯示失敗
+    const PLUG_FB_WAIT_DELAYS = [1000, 2000, 3000, 5000]; // 圖庫紀錄在排隊／生成中（waiting）：前 4 次重試的間隔
+    const PLUG_FB_WAIT_STEP = 5000;                       // waiting 之後每 5 秒查一次
+    const PLUG_FB_WAIT_MAX = 10 * 60 * 1000;              // waiting 的截止時間：紀錄時間戳 + 10 分鐘（超過就顯示失敗）
 
     function plugCtx() {
         try { return topWindow.SillyTavern?.getContext?.() || null; } catch (e) { return null; }
@@ -11181,10 +11350,21 @@ if (typeof window.setLayout === 'function') {
             console.warn('[RPG] 小白X圖卡掛載失敗', e);
         }
     }
+    // [等圖 1201] 小白X 有沒有可能等到就緒：酒館在所有擴充功能載入完才開聊天，所以 iframe 渲染時 xiaobaixDraw 不存在＝永遠不會有；
+    // 舊版（沒有 mountMessageImages）、繪圖功能關閉（enabled === false）、getStatus 壞掉也不用等。只有「已安裝、功能開著、還沒 ready」才等。
+    function plugXbMayArrive() {
+        try {
+            const draw = topWindow.xiaobaixDraw;
+            if (!draw || typeof draw.mountMessageImages !== 'function') return false;
+            const status = draw.getStatus?.();
+            return !!status && typeof status === 'object' && status.enabled !== false;
+        } catch (e) { return false; }
+    }
     // 小白X 比主檔晚載入：文字裡有它的標記又還沒就緒時，每秒看一次，就緒後整頁重畫（改成錨點並掛載）。
+    // 每次 tick 都重新判斷 plugXbMayArrive；等不到就不再排下一次。
     function plugArmLate() {
         clearTimeout(_PLUG.lateTimer);
-        if (plugXbDraw() || !_PLUG_LATE_RE.test(state.rawText || '') || _PLUG.lateTries >= 120) return;
+        if (plugXbDraw() || !_PLUG_LATE_RE.test(state.rawText || '') || _PLUG.lateTries >= PLUG_LATE_MAX_TRIES || !plugXbMayArrive()) return;
         _PLUG.lateTimer = setTimeout(() => {
             _PLUG.lateTries++;
             if (plugAborted()) return;
@@ -11203,19 +11383,21 @@ if (typeof window.setLayout === 'function') {
         if (!raw) return null;
         return /^data:[^;]+;base64,/i.test(raw) ? raw : 'data:image/png;base64,' + raw;
     }
+    // [等圖 1201] 回傳 {status, url, ts}：ok（有網址）、waiting（最新一筆在排隊／生成中，ts＝它的時間戳）、failed（最新一筆失敗）、
+    // none（沒有紀錄、其他狀態、資料庫打不開或逾時）。
     function plugLwbLookup(slotId, signal) {
         return new Promise((resolve) => {
             let db = null, tx = null, finished = false, timeout = null;
-            const finish = (value) => {
+            const finish = (value, abortTx) => {
                 if (finished) return;
                 finished = true;
                 clearTimeout(timeout);
                 signal?.removeEventListener('abort', cancel);
-                if (value === null) { try { tx?.abort(); } catch (e) {} }
+                if (abortTx) { try { tx?.abort(); } catch (e) {} }
                 try { db?.close(); } catch (e) {}
                 resolve(value);
             };
-            const cancel = () => finish(null);
+            const cancel = () => finish({ status: 'none' }, true);
             if (!slotId || signal?.aborted) { cancel(); return; }
             signal?.addEventListener('abort', cancel, { once: true });
             timeout = setTimeout(cancel, 15000);
@@ -11243,9 +11425,16 @@ if (typeof window.setLayout === 'function') {
                         tx.oncomplete = () => {
                             if (finished) return;
                             records.sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
-                            const selected = records.find((record) => record.imgId === selectedImgId);
+                            const selected = records.find((record) => record.imgId === selectedImgId && plugLwbPreviewUrl(record));
                             const preview = selected || records.find((record) => plugLwbPreviewUrl(record));
-                            finish(plugLwbPreviewUrl(preview));
+                            const url = plugLwbPreviewUrl(preview);
+                            if (url) { finish({ status: 'ok', url }); return; }
+                            // 沒有可用網址：看最新一筆（records 已依時間戳由新到舊排序）
+                            const latest = records[0];
+                            const st = latest?.status;
+                            if (st === 'pending' || st === 'unknown') finish({ status: 'waiting', ts: Number(latest.timestamp) || 0 });
+                            else if (st === 'failed') finish({ status: 'failed' });
+                            else finish({ status: 'none' });
                         };
                         if (hasSelections) {
                             const selection = tx.objectStore('selections').get(slotId);
@@ -11285,15 +11474,15 @@ if (typeof window.setLayout === 'function') {
         });
     }
     async function plugXbFallbackUrl(slotId) {
-        if (!slotId) return null;
+        if (!slotId) return { status: 'none' };
         try {
             const esc = (topWindow.CSS || CSS).escape(String(slotId));
             const doc = topWindow.document;
             const widget = doc.querySelector('.xb-nd-img[data-slot-id="' + esc + '"]') || doc.querySelector('.xb-nd-img[data-img-id="' + esc + '"]');
             if (widget) {
-                if (widget.dataset.state === 'failed') return null;
+                if (widget.dataset.state === 'failed') return { status: 'none' };
                 const img = widget.querySelector('img');
-                if (img?.getAttribute('src')?.trim() && img.src && !img.src.endsWith('/')) return img.src;
+                if (img?.getAttribute('src')?.trim() && img.src && !img.src.endsWith('/')) return { status: 'ok', url: img.src };
             }
         } catch (e) {}
         return await plugLwbLookup(String(slotId), _rpgLifetime.signal);
@@ -11301,13 +11490,15 @@ if (typeof window.setLayout === 'function') {
     function plugSyncFallback() {
         els.display.querySelectorAll('.rpg-plug-fb:not(.rpg-plug-fb-busy):not(.rpg-plug-fb-done)').forEach((node) => {
             node.classList.add('rpg-plug-fb-busy');
-            plugResolveFallback(node, 0);
+            plugResolveFallback(node, { none: 0, wait: 0, t0: Date.now() });
         });
     }
-    async function plugResolveFallback(node, attempt) {
-        let url = null;
-        try { url = await plugXbFallbackUrl(node.dataset.rpgFb); } catch (e) {}
+    // st：這個節點的查詢狀態（none／wait＝各狀態已重試的次數、t0＝第一次查詢的時間）。節點有 rpg-plug-fb-busy 時不會再開第二個查詢。
+    async function plugResolveFallback(node, st) {
+        let res = null;
+        try { res = await plugXbFallbackUrl(node.dataset.rpgFb); } catch (e) {}
         if (plugAborted() || !node.isConnected) return;
+        const url = res?.status === 'ok' ? res.url : null;
         if (url) {
             const img = document.createElement('img');
             img.className = 'rpg-inline-image rpg-img-visible';
@@ -11319,12 +11510,19 @@ if (typeof window.setLayout === 'function') {
             node.classList.add('rpg-plug-fb-done');
             return;
         }
-        const delays = [500, 1500, 3000, 6000];
-        if (attempt < delays.length) {
+        let delay = -1;   // 下一次查詢的間隔；-1＝不再查、顯示失敗
+        if (res?.status === 'waiting') {
+            // 截止時間＝紀錄時間戳 + 10 分鐘；時間戳不存在或 < 1e12（不是毫秒）時改用第一次查詢的時間
+            const base = res.ts >= 1e12 ? res.ts : st.t0;
+            if (Date.now() < base + PLUG_FB_WAIT_MAX) delay = st.wait < PLUG_FB_WAIT_DELAYS.length ? PLUG_FB_WAIT_DELAYS[st.wait++] : PLUG_FB_WAIT_STEP;
+        } else if (res?.status !== 'failed' && st.none < PLUG_FB_NONE_DELAYS.length) {
+            delay = PLUG_FB_NONE_DELAYS[st.none++];
+        }
+        if (delay >= 0) {
             setTimeout(() => {
                 if (plugAborted() || !node.isConnected) return;
-                plugResolveFallback(node, attempt + 1);
-            }, delays[attempt]);
+                plugResolveFallback(node, st);
+            }, delay);
             return;
         }
         const failed = document.createElement('span');
@@ -14260,7 +14458,9 @@ previewArea.appendChild(dot);
     // --- 清除家園 UI 元素 ---
     function clearHomeUI() {
         if (!els.mapArea) return;
-        els.mapArea.querySelectorAll('.home-nav-arrow, .home-location-label, .home-room-menu-overlay').forEach(el => el.remove());
+        homeMmClose();
+        homeMmStopObserve();
+        els.mapArea.querySelectorAll('.home-nav-arrow, .home-location-label, .home-room-menu-overlay, .home-minimap-btn').forEach(el => el.remove());
         clearPixelHome();
     }
 
@@ -14325,6 +14525,12 @@ previewArea.appendChild(dot);
         pixelHiddenHeroes = list;
         if (!same) closeHiddenMenu();
         syncHiddenLabel();
+        // 小地圖「選取角色 → 前往」：她在新地點被人數上限隱藏時換進畫面（先清掉 pending 再呼叫，showActor 會再觸發 onHidden）
+        if (homeMmPendingShow && homeMmPendingShow.room === pixelHiddenLoc) {
+            const p = homeMmPendingShow;
+            homeMmPendingShow = null;
+            if (list.includes(p.name)) window.PixelHome.showActor(els.mapArea, p.name);
+        }
     }
     // 換地點、關閉像素場景時清空名單
     function resetPixelHidden(loc) {
@@ -14405,6 +14611,407 @@ previewArea.appendChild(dot);
             closeHiddenMenu();
         };
         document.addEventListener('pointerdown', hiddenMenuCloser, true);
+    }
+
+    // ============================================================
+    // === 家園小地圖（2026-12-01）：入口鈕 + 蓋住地圖區的面板，看每個人在哪個房間，點房間前往 ===
+    // 只讀取資料；移動一律呼叫 navigateHome（同行、未入住、重複點擊都由它處理），不新增變量寫入。
+    // ============================================================
+    // 頭像裁切：face 是 3:2，框邊長 = 1；z = zoom、圖寬 = 1.5z、圖高 = z；兩眼中點 (ex, ey)（佔 face 寬、高的 %）放在框的 (50%, eyeY)，不露出圖外
+    const HOME_MM_FACE_CROP = { zoom: 2.35, eyeY: 47, eyes: {
+        '爱娜': [48.1, 45.2], '琳': [47.8, 37.3], '米拉露恩': [48.1, 31.7], '黛芬妮': [49.4, 39], '芙蕾嘉': [47.4, 39.4],
+        '穗': [50.1, 51.5], '莉迪娅': [45.8, 30.2], '璐法': [49.7, 31.9], '奈芙蒂': [46, 36.5] } };
+    // 樓層與房間：w = 剩下的寬度照這個比例分；sp = 空位；二樓照像素交誼廳門的位置（後方弧線、左右兩側、前方；樓梯在前方正中）
+    const HOME_MM_FLOORS = (() => {
+        const sp = w => ({ sp: true, w });
+        const R = (name, label, w = 1, extra = {}) => ({ name, label, w, ...extra });
+        const own = (n, w = 1) => R(n + '的房间', n, w);
+        return [
+            { label: '三楼', rows: [[sp(1), R('书房', '书房', 2.5), R('工房', '工房', 2.5), sp(1)]] },
+            { label: '二楼', rows: [
+                [sp(1), own('璐法'), own('黛芬妮'), own('芙蕾嘉'), own('奈芙蒂'), own('琳'), sp(1)],
+                [own('莉迪娅'), R('交谊厅', '交谊厅', 5), own('穗')],
+                [sp(2), R('玩家房间', '我的房间'), { stairs: true, label: '楼梯', w: 1 }, own('爱娜'), own('米拉露恩'), sp(1)],
+            ] },
+            { label: '一楼', rows: [[R('前庭', '前庭', 1, { yard: true }), R('厨房饭厅', '厨房饭厅', 1, { short: '厨房' }), R('客厅', '客厅', 3), R('浴室', '浴室'), R('后院', '后院', 1, { yard: true })]] },
+            { label: '地下', rows: [[sp(1), R('锻炼场', '锻炼场', 2.5), R('储物间', '储物间', 2.5), sp(1)]] },
+        ];
+    })();
+    // seq：資料讀取序號（舊的讀取結果丟掉）；ptype：最近一次 pointerdown 的 pointerType（mouse＝點房間直接前往；touch／pen＝第一下選取）
+    const homeMm = { panel: null, data: null, sel: null, pick: null, hover: null, ptype: 'mouse', onKey: null, seq: 0 };
+    let homeMmPendingShow = null;   // { name, room }：從「選取角色 → 前往」移動；她在新地點被人數上限隱藏時，setPixelHiddenHeroes 把她換進畫面
+    let homeMmRO = null, homeMmObserved = null;
+
+    // ---- 入口鈕：貼在位置名牌右邊 ----
+    function homeMmSizeBtn(btn, label) {
+        btn.style.setProperty('--home-mm-lw', label.offsetWidth + 'px');
+        btn.style.setProperty('--home-mm-lh', label.offsetHeight + 'px');
+    }
+    function homeMmEnsureBtn() {
+        if (!els.mapArea) return;
+        const label = els.mapArea.querySelector('.home-location-label');
+        let btn = els.mapArea.querySelector('.home-minimap-btn');
+        if (!label) { btn?.remove(); return; }
+        if (!btn) {
+            btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'home-minimap-btn';
+            btn.title = '家中人物';
+            btn.setAttribute('aria-label', '家中人物');
+            btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/>' +
+                '<path d="M4 9h16M4 15h16M12 3v6M9 15v6M15 15v6"/></svg>';
+            btn.addEventListener('click', e => { e.stopPropagation(); homeMmOpen(); });
+            for (const ev of ['pointerdown', 'mousedown', 'touchstart']) btn.addEventListener(ev, e => e.stopPropagation());
+            els.mapArea.appendChild(btn);
+        }
+        homeMmSizeBtn(btn, label);
+        if (typeof ResizeObserver === 'function' && homeMmObserved !== label) {   // 名牌被換掉時改觀察新的
+            if (!homeMmRO) homeMmRO = new ResizeObserver(() => {
+                const b = els.mapArea?.querySelector('.home-minimap-btn'), l = els.mapArea?.querySelector('.home-location-label');
+                if (b && l) homeMmSizeBtn(b, l);
+            });
+            homeMmRO.disconnect();
+            homeMmRO.observe(label);
+            homeMmObserved = label;
+        }
+    }
+    function homeMmStopObserve() {
+        if (homeMmRO) homeMmRO.disconnect();
+        homeMmObserved = null;
+    }
+    _rpgLifetime.signal.addEventListener('abort', () => { homeMmStopObserve(); homeMmClose(); }, { once: true });
+
+    // ---- 面板 ----
+    function homeMmSetRootOpen(on) {
+        const root = els.mapArea?.closest('.rpg-v7-root');
+        if (!root) return;
+        root.classList.toggle('home-minimap-open', !!on);
+        if (typeof requestParentResize === 'function') requestParentResize();
+        try { if (typeof updateUIScale === 'function') updateUIScale(); } catch (e) { /* 只是重算界面層縮放 */ }
+    }
+    function homeMmOpen() {
+        if (!els.mapArea || homeMm.panel) return;
+        closeHomeCharPanel(false);
+        closeHiddenMenu();
+        els.mapArea.querySelectorAll('.home-room-menu-overlay').forEach(el => el.remove());
+        homeMmPendingShow = null;
+        const panel = document.createElement('div');
+        panel.className = 'home-mm-panel';
+        for (const ev of ['click', 'pointerdown', 'mousedown', 'touchstart']) panel.addEventListener(ev, e => e.stopPropagation());
+        Object.assign(homeMm, { panel, data: null, sel: null, pick: null, hover: null, ptype: 'mouse' });
+        els.mapArea.appendChild(panel);
+        homeMmSetRootOpen(true);
+        homeMm.onKey = e => { if (e.key === 'Escape') homeMmClose(); };
+        document.addEventListener('keydown', homeMm.onKey);
+        homeMmReload();
+    }
+    function homeMmClose() {
+        const panel = homeMm.panel;
+        if (!panel) return;
+        homeMm.seq++;
+        panel.remove();
+        if (homeMm.onKey) document.removeEventListener('keydown', homeMm.onKey);
+        Object.assign(homeMm, { panel: null, data: null, sel: null, pick: null, hover: null, onKey: null });
+        homeMmSetRootOpen(false);
+    }
+    // 讀一次資料（開啟／重畫時）。比照 renderPixelHome 的 ownBatch：外層有快照就直接用，沒有才自己開短批次（批次不能巢狀）
+    function homeMmReadData() {
+        const ownBatch = !_varsSnapshot;
+        if (ownBatch) beginVarBatch();
+        try {
+            const joined = heroineList.filter(isCharConquered);
+            const loc = {}, party = [];
+            joined.forEach(name => {
+                loc[name] = getCharHomeLocation(name) || '外出';   // 外出、讀不到、無法辨識都當外出
+                if (isCharInParty(name)) party.push(name);
+            });
+            return { joined, loc, party, player: getPlayerHomeLocation(), locked: new Set(getLockedHomeLocations()) };
+        } finally {
+            if (ownBatch) endVarBatch();
+        }
+    }
+    function homeMmReload() {
+        homeMm.seq++;
+        try { homeMmApply(homeMmReadData()); } catch (e) { console.warn('[Home] 小地圖讀取失敗', e); }
+    }
+
+    // 新資料到了（開啟、或開著時又同步）：保留還在名單內的選取角色與還能前往的選取房間，重畫
+    function homeMmApply(data) {
+        if (!homeMm.panel) return;
+        homeMm.data = data;
+        if (homeMm.sel && !data.joined.includes(homeMm.sel)) homeMm.sel = null;
+        if (homeMm.pick && !homeMmCanMove(homeMm.pick)) homeMm.pick = null;
+        homeMm.hover = null;
+        homeMmRender();
+    }
+    const homeMmLoc = name => homeMm.data?.loc[name] || '外出';
+    const homeMmOccupants = room => homeMm.data.joined.filter(n => homeMm.data.loc[n] === room);
+    function homeMmCanMove(room) {
+        const d = homeMm.data;
+        return !!d && !!room && room !== '外出' && room !== d.player && !d.locked.has(room) && !!HOME_LOCATIONS[room];
+    }
+    function homeMmMobile() { return !!els.mapArea?.closest('.rpg-v7-root')?.classList.contains('mobile-layout'); }
+    function homeMmEl(tag, cls, text) {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text !== undefined) e.textContent = text;
+        return e;
+    }
+
+    // 頭像：和隊伍頁頭像輪播同一份素材（outfitUrl 換裝；讀不到時 error 監聽退回原圖）；沒有資料時顯示名字第一個字
+    function homeMmFace(name) {
+        const f = homeMmEl('span', 'home-mm-face', name[0]);
+        f.dataset.n = name;
+        f.title = name;
+        const d = charIdToData.get(charNameToId.get(name));
+        if (!d?.face) return f;
+        const C = HOME_MM_FACE_CROP, eye = C.eyes[name] || [50, 48];
+        const z = C.zoom, iw = 1.5 * z, ih = z;
+        const clamp = (x, lo) => Math.min(0, Math.max(lo, x));
+        const x = clamp(0.5 - eye[0] / 100 * iw, 1 - iw), y = clamp(C.eyeY / 100 - eye[1] / 100 * ih, 1 - ih);
+        const img = document.createElement('img');
+        img.alt = '';
+        img.draggable = false;
+        outfitInitImg(img, outfitUrl(name, 'face'), d.face);
+        img.style.cssText = `width:${iw * 100}%;height:${ih * 100}%;left:${x * 100}%;top:${y * 100}%`;
+        let seen = img.getAttribute('src');
+        img.addEventListener('error', () => {
+            // 全域 error 監聽（捕獲階段）已先換圖床或退回原圖：src 變了就等下一次結果；真的讀不到才顯示名字第一個字
+            if (img.getAttribute('src') !== seen) { seen = img.getAttribute('src'); return; }
+            img.remove();
+            f.classList.remove('img');
+        });
+        f.classList.add('img');
+        f.appendChild(img);
+        return f;
+    }
+
+    function homeMmRender() {
+        const panel = homeMm.panel, d = homeMm.data;
+        if (!panel || !d) return;
+        panel.textContent = '';
+        const mobile = homeMmMobile();
+        panel.appendChild(homeMmEl('div', 'home-mm-head'));
+
+        // 角色列：已加入的角色依 heroineList 順序
+        const roster = homeMmEl('div', 'home-mm-roster');
+        d.joined.forEach(name => {
+            const out = homeMmLoc(name) === '外出';
+            const b = homeMmEl('button', 'home-mm-chip' + (homeMm.sel === name ? ' sel' : '') + (out ? ' out' : ''));
+            b.type = 'button';
+            b.appendChild(homeMmFace(name));
+            b.appendChild(homeMmEl('span', 'home-mm-nm', name));
+            const tag = out ? '外出' : d.party.includes(name) ? '同行' : '';
+            if (tag) b.appendChild(homeMmEl('span', 'home-mm-tag', tag));
+            b.onclick = () => { homeMm.sel = homeMm.sel === name ? null : name; homeMm.pick = null; homeMmRender(); };
+            roster.appendChild(b);
+        });
+        panel.appendChild(roster);
+
+        // 樓層：未入住的房間不畫（當成空位）
+        const floors = homeMmEl('div', 'home-mm-floors');
+        const target = homeMm.sel ? homeMmLoc(homeMm.sel) : null;
+        const makeCell = r => {
+            if (r.name && d.locked.has(r.name)) return null;
+            const cell = homeMmEl('div', 'home-mm-cell');
+            cell.appendChild(homeMmEl('div', 'home-mm-nm', (r.short && mobile) ? r.short : r.label));
+            if (r.stairs) { cell.classList.add('stairs'); return cell; }   // 樓梯格不可點
+            cell.appendChild(homeMmEl('div', 'home-mm-faces'));
+            cell.dataset.room = r.name;
+            if (r.yard) cell.classList.add('yard');
+            if (r.name === d.player) cell.classList.add('here');
+            if (r.name === target) cell.classList.add('found');
+            if (r.name === homeMm.pick) cell.classList.add('pick');
+            cell.addEventListener('pointerdown', e => { homeMm.ptype = e.pointerType || 'mouse'; });
+            cell.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { homeMm.hover = r.name; homeMmHead(); } });
+            cell.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { homeMm.hover = null; homeMmHead(); } });
+            cell.addEventListener('click', () => homeMmRoomClick(r.name));
+            return cell;
+        };
+        HOME_MM_FLOORS.forEach(f => {
+            const fl = homeMmEl('div', 'home-mm-floor');
+            fl.appendChild(homeMmEl('div', 'home-mm-flabel', f.label));
+            const rows = homeMmEl('div', 'home-mm-rows');
+            f.rows.forEach(slots => {
+                const row = homeMmEl('div', 'home-mm-row');
+                slots.forEach(sl => {
+                    let el = sl.sp ? null : makeCell(sl);
+                    const isSp = !el;   // 原本的空位、未入住的房間：空位
+                    if (isSp) el = document.createElement('div');
+                    el._slot = { w: sl.w, sp: isSp, n: isSp || sl.stairs ? 0 : homeMmOccupants(sl.name).length };
+                    row.appendChild(el);
+                });
+                rows.appendChild(row);
+            });
+            fl.appendChild(rows);
+            floors.appendChild(fl);
+        });
+        panel.appendChild(floors);
+        homeMmHead();   // 標題列先填好（高度才固定），再算版面
+        homeMmLayout(floors);
+        homeMmFillFaces();
+    }
+
+    // 每格依自己的大小決定頭像尺寸：人少時大、人多時縮小並換行；最小尺寸也放不下時，其他用 +n
+    function homeMmFaceLimits() {
+        const k = Math.max(1, els.mapArea.clientWidth / 900);
+        return homeMmMobile() ? { MAX: 34, MIN: 14, G: 2 } : { MAX: Math.round(46 * k), MIN: Math.round(18 * k), G: 2 };
+    }
+
+    // 動態版面：找出全部人都放得下的最大頭像尺寸 f，依 f 決定每格寬度、每列高度（每格的頭像最多排 4 列）；
+    // 剩下的寬度、高度照 w 的比例分回去。左右順序、原本的空位都不變
+    function homeMmLayout(floorsEl) {
+        const { MAX, MIN, G } = homeMmFaceLimits();
+        const px = v => parseFloat(v) || 0;
+        const floorEls = [...floorsEl.children];
+        const rowsEls = floorEls.map(f => f.querySelector('.home-mm-rows'));
+        const rows = rowsEls.flatMap(r => [...r.children]).map(el => ({ el, slots: [...el.children] }));
+        const cell = floorsEl.querySelector('.home-mm-cell[data-room]') || floorsEl.querySelector('.home-mm-cell');
+        if (!cell) return;
+        const cs = getComputedStyle(cell);
+        const padX = px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth) + 2;   // +2：找到的格子框線較粗
+        const padY = px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth) + px(cs.rowGap) + 2;
+        const nameH = cell.querySelector('.home-mm-nm').offsetHeight;
+        const colGap = px(getComputedStyle(rows[0].el).columnGap), subGap = px(getComputedStyle(rowsEls[0]).rowGap);
+        const floorGap = px(getComputedStyle(floorsEl).rowGap);
+        const Wr = rowsEls[0].clientWidth;
+        const availH = floorsEl.clientHeight - floorGap * (floorEls.length - 1) - subGap * (rows.length - floorEls.length);
+        rows.forEach(r => r.slots.forEach(el => {
+            const nm = el.querySelector('.home-mm-nm');
+            el._slot.minW = el._slot.sp ? 0 : Math.ceil(nm.scrollWidth + padX);
+        }));
+        const emptyH = nameH + padY + MIN;
+        const gapsW = r => colGap * (r.slots.length - 1);
+        // 這一列用頭像尺寸 f 時：每格排幾列頭像（全列相同，1～4）、各格寬度、列高；放不下傳回 null
+        function plan(r, f) {
+            const people = r.slots.some(el => el._slot.n);
+            for (let k = 1; k <= 4; k++) {
+                const ws = r.slots.map(el => {
+                    const s = el._slot;
+                    return s.n ? Math.max(s.minW, Math.ceil(s.n / k) * (f + G) - G + padX) : s.minW;
+                });
+                if (ws.reduce((a, b) => a + b, 0) + gapsW(r) <= Wr) return { ws, h: people ? nameH + padY + k * (f + G) - G : emptyH };
+            }
+            return null;
+        }
+        let plans = null;
+        for (let f = MAX; f >= MIN && !plans; f--) {
+            const ps = rows.map(r => plan(r, f));
+            if (ps.every(Boolean) && ps.reduce((a, p) => a + p.h, 0) <= availH) plans = ps;
+        }
+        if (!plans) {   // 最小尺寸也放不下：用最小尺寸、4 列，超出的寬度與高度等比例壓縮（格子裡會出現 +n）
+            plans = rows.map(r => {
+                const ws = r.slots.map(el => el._slot.n ? Math.max(el._slot.minW, Math.ceil(el._slot.n / 4) * (MIN + G) - G + padX) : el._slot.minW);
+                const sum = ws.reduce((a, b) => a + b, 0), room = Wr - gapsW(r);
+                return { ws: sum > room ? ws.map(w => w * room / sum) : ws, h: nameH + padY + 4 * (MIN + G) - G };
+            });
+            const sumH = plans.reduce((a, p) => a + p.h, 0);
+            if (sumH > availH) plans.forEach(p => { p.h *= availH / sumH; });
+        }
+        // 剩下的高度平均分給每一列。
+        // 寬度：先照 w 的比例分；比例分到的寬度不夠的格子固定成需要的寬度，其他格子再照比例分剩下的（重複到都夠為止）
+        const extraH = Math.max(0, availH - plans.reduce((a, p) => a + p.h, 0)) / rows.length;
+        rows.forEach((r, i) => {
+            const p = plans[i];
+            r.el.style.height = Math.floor(p.h + extraH) + 'px';
+            const total = Wr - gapsW(r);
+            const ws = new Array(r.slots.length).fill(null);
+            for (;;) {
+                const free = r.slots.map((el, j) => j).filter(j => ws[j] === null);
+                if (!free.length) break;
+                const left = total - ws.reduce((a, w) => a + (w || 0), 0);
+                const wsum = free.reduce((a, j) => a + r.slots[j]._slot.w, 0);
+                const short = free.filter(j => left * r.slots[j]._slot.w / wsum < p.ws[j]);
+                if (!short.length) { free.forEach(j => { ws[j] = left * r.slots[j]._slot.w / wsum; }); break; }
+                short.forEach(j => { ws[j] = p.ws[j]; });
+            }
+            r.slots.forEach((el, j) => { el.style.width = Math.floor(ws[j]) + 'px'; });
+        });
+    }
+
+    // 玩家不佔頭像（目前所在的房間用 here 框線表示）；被選取的角色排第一（不會被收進 +n）
+    function homeMmFillFaces() {
+        const { MAX, MIN, G } = homeMmFaceLimits();
+        homeMm.panel.querySelectorAll('.home-mm-cell[data-room]').forEach(cell => {
+            const box = cell.querySelector('.home-mm-faces');
+            let items = homeMmOccupants(cell.dataset.room);
+            if (homeMm.sel && items.includes(homeMm.sel)) items = [homeMm.sel, ...items.filter(n => n !== homeMm.sel)];
+            if (!items.length) return;
+            const W = box.clientWidth, H = box.clientHeight;
+            const fits = f => Math.max(0, Math.floor((W + G) / (f + G))) * Math.max(0, Math.floor((H + G) / (f + G)));
+            let f = Math.min(MAX, H, W);
+            while (f > MIN && fits(f) < items.length) f--;
+            const cap = Math.max(1, fits(f));
+            const show = items.length > cap ? items.slice(0, cap - 1) : items;
+            show.forEach(name => {
+                const el = homeMmFace(name);
+                el.style.setProperty('--sz', f + 'px');
+                if (name === homeMm.sel) el.classList.add('hl');
+                box.appendChild(el);
+            });
+            if (items.length > show.length) box.appendChild(homeMmEl('span', 'home-mm-more', '+' + (items.length - show.length)));
+        });
+    }
+
+    // 標題列：平常「家中人物」；滑鼠移到房間 → 房間：角色；觸控選取房間 → 同上＋前往；選取角色 → 名字 · 房間＋前往
+    function homeMmHead() {
+        const head = homeMm.panel?.querySelector('.home-mm-head');
+        const d = homeMm.data;
+        if (!head || !d) return;
+        head.textContent = '';
+        const info = homeMmEl('div', 'home-mm-info');
+        let go = null;
+        const room = homeMm.hover || homeMm.pick;
+        if (room) {
+            const ppl = homeMmOccupants(room);
+            info.appendChild(homeMmEl('b', '', room));
+            info.appendChild(document.createTextNode('：'));
+            if (ppl.length) info.appendChild(homeMmEl('span', 'home-mm-ppl', ppl.join('、')));
+            else info.appendChild(document.createTextNode('无人'));
+            if (homeMm.ptype !== 'mouse' && homeMm.pick && !homeMm.hover) go = { room: homeMm.pick };
+        } else if (homeMm.sel) {
+            const l = homeMmLoc(homeMm.sel);
+            info.appendChild(homeMmEl('b', '', homeMm.sel));
+            info.appendChild(document.createTextNode(' · ' + (l === '外出' ? '外出' : l === d.player ? l + '（同一个房间）' : l)));
+            if (l !== '外出' && l !== d.player) go = { room: l, who: homeMm.sel };
+        } else {
+            info.appendChild(homeMmEl('span', 'home-mm-title', '家中人物'));
+        }
+        head.appendChild(info);
+        if (go) {
+            const b = homeMmEl('button', 'home-mm-go', '前往');
+            b.type = 'button';
+            b.disabled = !homeMmCanMove(go.room);
+            b.onclick = () => homeMmGo(go.room, go.who);
+            head.appendChild(b);
+        }
+        const x = homeMmEl('button', 'home-mm-close', '✕');
+        x.type = 'button';
+        x.setAttribute('aria-label', '关闭');
+        x.onclick = homeMmClose;
+        head.appendChild(x);
+    }
+
+    // 點房間：目前所在的房間不動作；滑鼠直接前往；觸控／筆第一下選取、同一格再點才前往
+    function homeMmRoomClick(room) {
+        if (room === homeMm.data?.player) return;
+        if (homeMm.ptype === 'mouse' || homeMm.pick === room) { homeMmGo(room); return; }
+        homeMm.pick = room;
+        homeMm.sel = null;
+        homeMm.hover = null;
+        homeMmRender();
+    }
+
+    // 前往：關閉面板後呼叫 navigateHome（同行、未入住、重複點擊都由它處理；不另外加鎖，和方向鍵一致）
+    function homeMmGo(room, who) {
+        if (!homeMmCanMove(room)) return;
+        if (!who && homeMm.sel && homeMmLoc(homeMm.sel) === room) who = homeMm.sel;   // 直接點選取角色所在的房間，也算「找她」
+        homeMmClose();
+        if (who) {
+            const p = homeMmPendingShow = { name: who, room };
+            setTimeout(() => { if (homeMmPendingShow === p) homeMmPendingShow = null; }, 15000);   // 移動沒有成功時不留著
+        }
+        navigateHome(room);
     }
 
     // 樓梯選單：沿用舊版房間選單的彈窗；選單節點（例如 地下室）展開成該樓層的房間
@@ -14606,11 +15213,23 @@ previewArea.appendChild(dot);
         portrait.alt = name;
         const nsfwVal = getVariable(`世界.妈妈.${name}.NSFW状态`);   // NSFW 狀態為是時，用差分立繪
         const isNsfw = nsfwVal === '是' || nsfwVal === 'True' || nsfwVal === 'true' || nsfwVal === true;
-        portrait.src = (isNsfw && data.imgDiff) || data.img;
+        panel.dataset.nsfw = isNsfw ? '1' : '0';
+        // [換裝 1201] 非 NSFW 時立繪跟著換裝（讀不到時 error 監聽改回原圖）；NSFW 用差分立繪、不換裝
+        if (isNsfw) portrait.src = data.imgDiff || data.img;
+        else outfitInitImg(portrait, outfitUrl(name, 'img'), data.img);
         const hit = document.createElement('div');   // 擋住角色身體範圍的點擊（點立繪不會點到後面的場景）
         hit.className = 'home-char-hit';
-        panel.append(portrait, hit, menu);
+        // [換裝 1201] 換裝鈕（NSFW 時不顯示；顯示條件由 outfitRefreshHomePanel 決定）
+        const outfitBtn = document.createElement('div');
+        outfitBtn.className = 'icon-btn outfit-toggle outfit-toggle-home';
+        outfitBtn.title = '换装';
+        outfitBtn.hidden = true;
+        outfitBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 5.2a2.1 2.1 0 1 1 2.1 2.1v1.2"/><path d="M12 8.5 3.2 15c-.7.5-.35 1.6.5 1.6h16.6c.85 0 1.2-1.1.5-1.6L12 8.5z"/></svg>';
+        outfitBtn.onclick = (e) => { e.stopPropagation(); toggleOutfit(); };   // 面板不關閉
+        panel.dataset.char = name;
+        panel.append(portrait, hit, menu, outfitBtn);
         els.mapArea.appendChild(panel);
+        outfitRefreshHomePanel();
     }
 
     // fromPanel = 面板自己關閉（按鈕），要通知場景取消角色的選取外框
@@ -14663,22 +15282,23 @@ previewArea.appendChild(dot);
             }
             loader.classList.remove('done');
             els.mapArea.classList.add('pixel-home-loading');
-            syncPixelHomeTopbar();
+            syncHomeTopbar();
             pixelHomeLoaderTimer = setTimeout(() => setPixelHomeLoading(false), PIXEL_HOME_LOADER_TIMEOUT);
         } else {
             els.mapArea.classList.remove('pixel-home-loading');
-            syncPixelHomeTopbar();
+            syncHomeTopbar();
             if (loader && !loader.classList.contains('done')) {
                 loader.classList.add('done');
                 setTimeout(() => loader.remove(), 300);
             }
         }
     }
-    // 電腦版在像素場景（含讀取中）時改用頂欄的日期，見 CSS「像素家園（含讀取中）」
-    function syncPixelHomeTopbar() {
+    // 電腦版在家園（含舊版家園、像素場景與其讀取中）時改用頂欄的日期，見 CSS「家園（含舊版家園…）」
+    function syncHomeTopbar() {
+        if (!els.mapArea) return;
         const cl = els.mapArea.classList;
-        els.mapArea.closest('.rpg-v7-root')?.classList.toggle('pixel-home-on',
-            cl.contains('pixel-home-active') || cl.contains('pixel-home-loading'));
+        els.mapArea.closest('.rpg-v7-root')?.classList.toggle('home-topbar-on',
+            !!state.isHome || cl.contains('pixel-home-active') || cl.contains('pixel-home-loading'));
     }
     // 這次同步會不會顯示像素場景（開關還沒讀到時用上次的狀態推測）
     function expectPixelHome(location) {
@@ -14723,7 +15343,7 @@ previewArea.appendChild(dot);
         }
         if (seq !== pixelHomeSeq) return;
         els.mapArea.classList.toggle('pixel-home-active', ok);
-        syncPixelHomeTopbar();
+        syncHomeTopbar();
         if (!ok) { closeHomeCharPanel(false); resetPixelHidden(); }
         // 開關還沒讀到（推測會顯示像素場景）時保留讀取畫面，讀到開關後會再呼叫一次
         if (ok || pixelHomePrefReady || !expectPixelHome(location)) setPixelHomeLoading(false);
@@ -14734,7 +15354,7 @@ previewArea.appendChild(dot);
         if (!els.mapArea) return;
         if (window.PixelHome) window.PixelHome.clear(els.mapArea);
         els.mapArea.classList.remove('pixel-home-active');
-        syncPixelHomeTopbar();
+        syncHomeTopbar();
         setPixelHomeLoading(false);
         closeHomeCharPanel(false);
         resetPixelHidden();
@@ -14885,6 +15505,8 @@ previewArea.appendChild(dot);
             els.mapArea.appendChild(label);
         }
         syncHiddenLabel();
+        homeMmEnsureBtn();   // 家中人物入口鈕（已存在就不重建）
+        if (homeMm.panel) homeMmReload();   // 小地圖開著時同步：重新讀資料並重畫
 
         // 像素家園（同步與換房都會經過這裡；不等待載入，避免拖慢同步）
         renderPixelHome();
@@ -15409,10 +16031,11 @@ const LOCATION_BUTTONS = [
                 ],
                 // Group 2: 時間日期
                 [
-                    getVariable('世界.当前.时间.时'),
+                    getVariable('世界.当前.时间.时', ''),
                     getVariable('世界.当前.日期.年'),
                     getVariable('世界.当前.日期.月'),
-                    getVariable('世界.当前.日期.日') 
+                    getVariable('世界.当前.日期.日'),
+                    getVariable('世界.当前.时间.分', '')
                 ],
                 [
                     getVariable('世界.玩家状态.惩罚.惩罚中'),
@@ -15455,6 +16078,7 @@ const _nowHome = isInHome();
 if (!_wasHome && _nowHome) initHomeSystem();
 if (_wasHome && !_nowHome) exitHomeSystem();
 state.isHome = _nowHome;
+syncHomeTopbar();   // [頂欄 1201] 舊版家園也用頂欄日期（pixel-home-active 之外的家園）
 
 // === 離家重設：不在家時，家中位置回到前庭（下次回家從前庭開始）。只有不同才寫，所以離開後只寫一次 ===
 if (state.homeSystemEnabled !== false && !_nowHome && getVariable('世界.位置.家中位置') !== '前庭') {
@@ -15485,14 +16109,17 @@ if (_standaloneMatch) {
     state.subLocation = _standaloneMatch.defaultSub;
 }
 
-// [換裝 1130] 目前位置可用的換裝種類（家園模式沒有換裝）
-outfitSetPlace('swim');   // [測試 1201] 暫時一律可換裝；還原：outfitSetPlace(state.isHome ? null : outfitForPlace(state.location, state.subLocation));
+// [換裝 1130] 目前位置可用的換裝種類（家園模式沒有換裝；OUTFIT_FORCE 有值時不看地點）
+outfitSetPlace(OUTFIT_FORCE || (state.isHome ? null : outfitForPlace(state.location, state.subLocation)));
 
 const [pLevelRaw, valHP, valATK, valPoints, rank] = playerData;
             let pLevel = parseInt(pLevelRaw) || 0;
             const pInt = parseInt(valPoints) || 0;
 
-            const [hourVal, valYear, valMonth, valDay] = timeData;
+            const [hourVal, valYear, valMonth, valDay, minuteVal] = timeData;
+            // 時、分顯示成兩位數；讀不到顯示 --（和日期讀不到時一致）
+            const pad2 = v => { const n = parseInt(v); return isNaN(n) ? '--' : String(n).padStart(2, '0'); };
+            const hh = pad2(hourVal), mm = pad2(minuteVal);
             let gameHour = parseInt(hourVal);
             if (isNaN(gameHour)) gameHour = 12;
 
@@ -15530,12 +16157,13 @@ const [pLevelRaw, valHP, valATK, valPoints, rank] = playerData;
 
             const gameTimeStr = `<span class="hud-label">星历</span>${y}<span class="hud-label">年</span>` +
                                 `${m}<span class="hud-label">月</span>` +
-                                `${d}<span class="hud-label">日</span>`;
+                                `${d}<span class="hud-label">日</span>` +
+                                `<span class="hud-clock">${hh}<span class="hud-label hud-colon">:</span>${mm}</span>`;
             
             if (els.hudTime) els.hudTime.innerHTML = gameTimeStr;
             if (els.hudLevel) els.hudLevel.innerHTML = pLevel;
             // [新增] 窄屏頂欄日期條同步
-            if (els.topbarDate) els.topbarDate.textContent = `星历 ${y}年${m}月${d}日`;
+            if (els.topbarDate) els.topbarDate.textContent = `星历 ${y}年${m}月${d}日 ${hh}:${mm}`;
 
             try {
                 if(rank) document.getElementById('player-a').innerText = rank;
@@ -15611,11 +16239,11 @@ heroineList.forEach((id, i) => {
                 overlay.style.mixBlendMode = blendMode;
             }
 
-            if (els.hudBg) {
+            if (els.hudArt) {   // [HUD 箭頭 1201] 圖設在 #hud-art 的 border-image-source（拼接，見 CSS .hud-art）
                 const bgUrl = hudAssets[hudStyleVar] || hudAssets[defaultHudStyle];
-                if (els.hudBg.dataset.currentBg !== bgUrl) {
-                    setBgImage(els.hudBg, bgUrl);
-                    els.hudBg.dataset.currentBg = bgUrl;
+                if (els.hudArt.dataset.currentBg !== bgUrl) {
+                    setBgImage(els.hudArt, bgUrl, 'borderImageSource');
+                    els.hudArt.dataset.currentBg = bgUrl;
                 }
             }
 
@@ -16670,6 +17298,7 @@ function sendMsgViaDOM(message) {
             partyContainer: root.querySelector('#party-container'),
             hudWrap: root.querySelector('#hud-wrap'),
             hudBg: root.querySelector('#hud-bg'),
+            hudArt: root.querySelector('#hud-art'),
             hudTime: root.querySelector('#hud-time'),
             hudLevel: root.querySelector('#hud-level'),
             hudToggle: root.querySelector('#hud-toggle'),
@@ -17007,6 +17636,27 @@ await syncGameState();
 
         if (els.mapArea) {
             mapAreaObserver.observe(els.mapArea);
+        }
+
+        // [HUD 箭頭 1201] 箭頭尖端要超過文字約半個字：只延長、不縮短（文字放得下時 ext = 0）。
+        // 隱藏中（家園、手機版）clientWidth 是 0，不處理；再顯示時 ResizeObserver 會再呼叫。
+        // 文字更新、字型載入、vw 改變都會改變 time-group 大小，所以同時觀察 #hud-wrap 與 .time-group。
+        function fitHudArrow() {
+            const wrap = els.hudWrap, art = els.hudArt, tg = els.hudBg?.querySelector('.time-group');
+            if (!wrap || !art || !tg) return;
+            const W = wrap.clientWidth;
+            if (!W) return;
+            const u = W * 420 / 720 / 728;
+            const em = parseFloat(getComputedStyle(tg).fontSize) || 16;
+            const need = (tg.offsetLeft + tg.offsetWidth + em * 0.6) / u - 745;   // 箭頭尖端在圖片 x≈745
+            wrap.style.setProperty('--hud-ext', String(Math.max(0, Math.ceil(need))));
+        }
+        if (typeof ResizeObserver === 'function' && els.hudWrap) {
+            const hudArrowObserver = new ResizeObserver(fitHudArrow);
+            hudArrowObserver.observe(els.hudWrap);
+            const hudTimeGroup = els.hudBg?.querySelector('.time-group');
+            if (hudTimeGroup) hudArrowObserver.observe(hudTimeGroup);
+            _rpgLifetime.signal.addEventListener('abort', () => hudArrowObserver.disconnect(), { once: true });
         }
 
         // [修復 2026-11-29] 參考小白X（LittleWhiteBox）：監看根元素大小，字型載入完成時也回報。
