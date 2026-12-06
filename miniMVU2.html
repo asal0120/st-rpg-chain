@@ -1049,17 +1049,9 @@ cancelTargetingMode();});
 const DPR=2;
 const ASSETS={};
 const root=document.documentElement;
-let _rfCache=null;try {
-const hostW=(window.parent&&window.parent!==window)?window.parent:null;if (hostW) {if (!hostW.__RF_DECO_CACHE) hostW.__RF_DECO_CACHE=new hostW.Map();_rfCache=hostW.__RF_DECO_CACHE;}
-} catch (e) {_rfCache=null;}
-const _ownBlobs=[];window.addEventListener('pagehide',()=>{_ownBlobs.forEach(u=>{try {URL.revokeObjectURL(u);} catch (_) {}});},{once:true});
-function paint(name,w,h,note,draw) {if (_rfCache) {
-const hit=_rfCache.get(name);if (hit) {root.style.setProperty('--rf-'+name,hit);ASSETS[name]={canvas:null,w,h,note,cached:true};return;}
-}
+function paint(name,w,h,note,draw) {
 const c=document.createElement('canvas');c.width=w*DPR;c.height=h*DPR;
-const g=c.getContext('2d',{willReadFrequently:true});g.scale(DPR,DPR);draw(g,w,h);ASSETS[name]={canvas:c,w,h,note};c.toBlob(blob=>{if (!blob) return;
-const u=URL.createObjectURL(blob);
-const cssVal='url("'+u+'")';if (_rfCache) _rfCache.set(name,cssVal);else _ownBlobs.push(u);root.style.setProperty('--rf-'+name,cssVal);},'image/png');}
+const g=c.getContext('2d',{willReadFrequently:true});g.scale(DPR,DPR);draw(g,w,h);ASSETS[name]={canvas:c,w,h,note};c.toBlob(blob=>{root.style.setProperty('--rf-'+name,'url("'+URL.createObjectURL(blob)+'")');},'image/png');}
 function chamfer(g,x,y,w,h,c) {g.beginPath();g.moveTo(x+c,y);g.lineTo(x+w-c,y);g.lineTo(x+w,y+c);g.lineTo(x+w,y+h-c);g.lineTo(x+w-c,y+h);g.lineTo(x+c,y+h);g.lineTo(x,y+h-c);g.lineTo(x,y+c);g.closePath();}
 function rrect(g,x,y,w,h,r) {g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
 function goldGrad(g,x0,y0,x1,y1,hi,mid,lo) {

@@ -30,6 +30,8 @@ html:not(.rpg-classic) .rpg-v7-root .status-scaler .exp-header{color:#f2e3bb;bor
 html:not(.rpg-classic) .rpg-v7-root .status-scaler #member-desc,html:not(.rpg-classic) .rpg-v7-root .status-scaler #player-desc{color:#e6dfcd;border-top-color:rgba(194,161,94,.28)}
 html:not(.rpg-classic) .rpg-v7-root .status-scaler .face-card{border:none;border-radius:0;overflow:visible;background:linear-gradient(160deg,#e9d29a,#a9874a 55%,#5e4520);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);box-shadow:none}
 html:not(.rpg-classic) .rpg-v7-root .status-scaler .face-card img{position:absolute;inset:4px;width:calc(100% - 8px) !important;height:calc(100% - 8px) !important;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);object-fit:cover;object-position:50% 15%}
+html:not(.rpg-classic) .rpg-v7-root .status-scaler .face-card[data-face="p9"] img{object-position:40.5% 15%}
+html:not(.rpg-classic) .rpg-v7-root .status-scaler .face-card[data-face="p10"] img{object-position:43% 15%}
 html:not(.rpg-classic) .rpg-v7-root .status-scaler .faces-track{filter:drop-shadow(0 4px 6px rgba(0,0,0,.75))}
 html:not(.rpg-classic) .rpg-v7-root .status-scaler .face-card:not(.active) img{filter:grayscale(70%) brightness(.65)}
 html:not(.rpg-classic) .rpg-v7-root:not(.mobile-layout) .status-scaler .face-card{transform:skewX(15deg) rotate(-10deg)}
@@ -1651,7 +1653,7 @@ const _splitPath=(path)=>{if (Array.isArray(path)) return path;
 let ks=_PATH_CACHE.get(path);if (!ks) {ks=String(path).split('.');if (_PATH_CACHE.size<2048) _PATH_CACHE.set(path,ks);}
 return ks;};
 const _getKeys=(obj,keys,fallback)=>{
-let cur=obj;for (let i=0;i<keys.length;i++) {if (cur==null||!Object.hasOwn(Object(cur),keys[i])) return fallback;cur=cur[keys[i]];}
+let cur=obj;for (let i=0;i<keys.length;i++) {if (cur==null||!Object.prototype.hasOwnProperty.call(Object(cur),keys[i])) return fallback;cur=cur[keys[i]];}
 return cur===undefined?fallback:cur;};
 const getPath=(obj,path,fallback)=>_getKeys(obj,_splitPath(path),fallback);
 let _varsSnapshot=null;
@@ -1986,9 +1988,14 @@ function rpgCdnAlt(url) {if (typeof url!=='string') return null;
 let m=url.match(/^https:\/\/cdn\.jsdelivr\.net\/gh\/asal0120\/(st-rpg-chain(?:-[a-z0-9-]+)?)(?:@[^\/]+)?\/(.+)$/);if (m) return `https://raw.githubusercontent.com/asal0120/${m[1]}/refs/heads/main/${m[2]}`;
 m=url.match(/^https:\/\/raw\.githubusercontent\.com\/asal0120\/(st-rpg-chain(?:-[a-z0-9-]+)?)\/(?:refs\/heads\/)?main\/(.+)$/);if (m) return `https://cdn.jsdelivr.net/gh/asal0120/${m[1]}@main/${m[2]}`;return null;}
 window.rpgCdnAlt=rpgCdnAlt;
-async function fetchCdnFallback(url,options) {try {
-const res=await fetch(url,options);if (res.ok) return res;throw new Error(`HTTP ${res.status}`);} catch (err) {
-const alt=rpgCdnAlt(url);if (!alt) throw err;console.warn('[CDN] 讀取失敗，改用備援來源：',url,err);return await fetch(alt,options);}
+async function fetchCdnFallback(url,options,timeoutMs) {
+const attempt=async (u)=>{if (!(timeoutMs>0)) return fetch(u,options);
+const ctl=new AbortController();
+const timer=setTimeout(()=>ctl.abort(),timeoutMs);try {return await fetch(u,Object.assign({},options,{signal:ctl.signal}));}
+finally {clearTimeout(timer);}
+};try {
+const res=await attempt(url);if (res.ok) return res;throw new Error(`HTTP ${res.status}`);} catch (err) {
+const alt=rpgCdnAlt(url);if (!alt) throw err;console.warn('[CDN] 讀取失敗，改用備援來源：',url,err);return await attempt(alt);}
 }
 let _restyleFallbackStarted=false;
 function rpgRestyleFallback() {if (_restyleFallbackStarted) return;_restyleFallbackStarted=true;
@@ -2356,7 +2363,7 @@ else if(bondPercent>=70) ringPath.style.stroke="#ffa64d";else if(bondPercent>=45
 document.getElementById('mini-modal-layer').classList.add('active');updateUIScale();}
 window.closeMiniModal=function() {document.getElementById('mini-modal-layer').classList.remove('active');}
 function renderFaces() {if(!stTrack) return;stTrack.innerHTML="";activePartyData.forEach((char)=>{
-const card=document.createElement('div');card.className=`face-card`;card.dataset.id=char.id;card.onclick=()=>onCardClick(card);card.style.order=parseInt(String(char.id).replace(/\D/g,''),10)||0;
+const card=document.createElement('div');card.className=`face-card`;card.dataset.id=char.id;card.dataset.face=char.id;card.onclick=()=>onCardClick(card);card.style.order=parseInt(String(char.id).replace(/\D/g,''),10)||0;
 const img=document.createElement('img');outfitInitImg(img,outfitUrl(char.name,'face'),char.face);card.appendChild(img);stTrack.appendChild(card);});}
 function onCardClick(card) {if (stIsAnimating||activePartyData.length<=1) return;
 const cards=Array.from(stTrack.children);
@@ -4474,10 +4481,9 @@ const candidates=[];
 let totalWeight=0;for (const [loc,baseWeight] of Object.entries(weights)) {if (baseWeight<=0||!HOME_LOCATIONS[loc]) continue;
 let finalWeight=baseWeight;
 const locData=HOME_LOCATIONS[loc];if (locData.isRoom&&locData.owner&&locData.owner!==name) {
-const ownerLoc=getCharHomeLocation(locData.owner);if (ownerLoc!==loc) {finalWeight=0;} else {finalWeight=Math.max(1,Math.floor(finalWeight*0.5));}
+const ownerLoc=getCharHomeLocation(locData.owner);if (ownerLoc!==loc) {finalWeight=0;} else {finalWeight=finalWeight*0.5;}
 }
-if (finalWeight>0) {
-const _tm=getTimeMultiplier(loc,gameHour);finalWeight=_tm<=0?0:Math.max(1,Math.round(finalWeight*_tm));}
+if (finalWeight>0) {finalWeight=finalWeight*getTimeMultiplier(loc,gameHour);}
 if (finalWeight>0) {candidates.push({loc,weight:finalWeight});totalWeight+=finalWeight;}
 }
 if (candidates.length===0||totalWeight===0) {writes.push({path:`世界.妈妈.${name}.上轮位置`,value:charLoc});return;}
@@ -4856,7 +4862,7 @@ let fallbackTimer=null;frame.onload=()=>{if (fallbackTimer) {clearTimeout(fallba
 if (fallbackBtn) fallbackBtn.style.display='none';};try {
 let targetUrl=url;if (isFree) {targetUrl=MINIGAME_FREE_URL;} else if (!url.startsWith('http')&&MINIGAME_RAW_URL&&MINIGAME_RAW_URL.startsWith('http')) {targetUrl=MINIGAME_RAW_URL;}
 let htmlText="";if (window.__MINIGAME_CACHE[targetUrl]) {htmlText=window.__MINIGAME_CACHE[targetUrl];} else {console.log("[RPG] 正在從 GitHub 下載小遊戲...");
-const response=await fetch(targetUrl);if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);htmlText=await response.text();window.__MINIGAME_CACHE[targetUrl]=htmlText;}
+const response=await fetchCdnFallback(targetUrl,undefined,8000);if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);htmlText=await response.text();window.__MINIGAME_CACHE[targetUrl]=htmlText;}
 const injectedMuteState=!!topWindow.RPG_GLOBAL_STATE?.isMuted;
 const injectionScript=
 '<script>window.INJECTED_MUTE_STATE = '+
