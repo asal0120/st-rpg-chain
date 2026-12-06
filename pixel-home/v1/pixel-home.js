@@ -19,7 +19,7 @@
  * 介面說明見 notes.md「像素家園：接入主檔」。 */
 (function () {
   'use strict';
-  const VERSION = '1.6.0';
+  const VERSION = '1.6.2-split';
   if (window.PixelHome && window.PixelHome.version === VERSION) return;
 
   // 地點 → 房間資料夾
@@ -156,25 +156,82 @@
     document.head.appendChild(st);
   }
 
-  // ---------------- 素材載入（同一個頁面只載入一次） ----------------
+  // ---------------- 素材載入（含 jsDelivr 50MB 403 -> raw.githubusercontent.com 備援與黏滯切換） ----------------
   const cache = new Map();
+  const resolvedUrls = new Map();
+  let _topWin = null;
+  try { _topWin = window.top || window; void _topWin.__PH_PREFER_ALT; } catch (e) { _topWin = window; }
+  let preferAlt = !!(_topWin && _topWin.__PH_PREFER_ALT);
+  function markPreferAlt() {
+    preferAlt = true;
+    try { if (_topWin) _topWin.__PH_PREFER_ALT = true; } catch (e) {}
+  }
+  function altUrl(url) {
+    if (typeof url !== 'string') return null;
+    if (typeof window.rpgCdnAlt === 'function') {
+      const a = window.rpgCdnAlt(url);
+      if (a) return a;
+    }
+    let m = url.match(/^https:\/\/cdn\.jsdelivr\.net\/gh\/asal0120\/(st-rpg-chain(?:-[a-z0-9-]+)?)(?:@[^\/]+)?\/(.+)$/);
+    if (m) return `https://raw.githubusercontent.com/asal0120/${m[1]}/refs/heads/main/${m[2]}`;
+    m = url.match(/^https:\/\/raw\.githubusercontent\.com\/asal0120\/(st-rpg-chain(?:-[a-z0-9-]+)?)\/(?:refs\/heads\/)?main\/(.+)$/);
+    if (m) return `https://cdn.jsdelivr.net/gh/asal0120/${m[1]}@main/${m[2]}`;
+    return null;
+  }
+  function orderedUrls(url) {
+    const alt = altUrl(url);
+    if (!alt) return [url];
+    const isJsDelivr = url.startsWith('https://cdn.jsdelivr.net/');
+    return (preferAlt && isJsDelivr) ? [alt, url] : [url, alt];
+  }
+  function resolveUrl(url) {
+    if (resolvedUrls.has(url)) return resolvedUrls.get(url);
+    return orderedUrls(url)[0];
+  }
   function once(key, fn) {
     if (!cache.has(key)) cache.set(key, fn().catch(e => { cache.delete(key); throw e; }));
     return cache.get(key);
   }
-  function loadImg(url) {
-    return once('img:' + url, () => new Promise((res, rej) => {
+  function _loadImgSingle(u) {
+    return new Promise((res, rej) => {
       const i = new Image();
       i.crossOrigin = 'anonymous';   // 點擊判定要讀像素
       i.onload = () => res(i);
-      i.onerror = () => rej(new Error('圖片載入失敗：' + url));
-      i.src = url;
-    }));
+      i.onerror = () => rej(new Error('圖片載入失敗：' + u));
+      i.src = u;
+    });
+  }
+  function loadImg(url) {
+    return once('img:' + url, async () => {
+      const urls = orderedUrls(url);
+      let lastErr = null;
+      for (let idx = 0; idx < urls.length; idx++) {
+        const u = urls[idx];
+        try {
+          const img = await _loadImgSingle(u);
+          resolvedUrls.set(url, u);
+          if (idx > 0 && urls[0].startsWith('https://cdn.jsdelivr.net/')) markPreferAlt();
+          return img;
+        } catch (e) { lastErr = e; }
+      }
+      throw lastErr || new Error('圖片載入失敗：' + url);
+    });
   }
   async function fetchJson(url) {
-    const r = await fetch(url, { mode: 'cors' });
-    if (!r.ok) throw new Error(`HTTP ${r.status}：${url}`);
-    return r.json();
+    const urls = orderedUrls(url);
+    let lastErr = null;
+    for (let idx = 0; idx < urls.length; idx++) {
+      const u = urls[idx];
+      try {
+        const r = await fetch(u, { mode: 'cors' });
+        if (!r.ok) throw new Error(`HTTP ${r.status}：${u}`);
+        const data = await r.json();
+        resolvedUrls.set(url, u);
+        if (idx > 0 && urls[0].startsWith('https://cdn.jsdelivr.net/')) markPreferAlt();
+        return data;
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('JSON 載入失敗：' + url);
   }
 
   // 取 alpha 遮罩做逐像素點擊判定（讀不到像素時改用方框判定）
@@ -191,20 +248,35 @@
     } catch (e) { return null; }
   }
 
-  // 角色圖：缺圖的角色不顯示；缺坐姿圖的角色只會站著
+  // 角色圖：單次失敗不永久快取殘缺名單；下次呼叫只補抓尚未成功的角色圖
+  const spriteStores = new Map();
+  const spriteInflight = new Map();
+  const ALL_SPRITE_KEYS = HEROES.flatMap(h => [h.key, h.sit]);
   function loadSprites() {
     const base = PixelHome.base;
-    return once('sprites:' + base, async () => {
-      const imgs = {};
-      // sprites.json 和角色圖同時下載
-      const [meta] = await Promise.all([fetchJson(base + 'sprites.json'), ...HEROES.flatMap(h => [h.key, h.sit]).map(async key => {
-        try {
-          const img = await loadImg(`${base}sprites/${key}.${SPRITE_EXT}`);
-          imgs[key] = { img, mask: alphaMask(img) };
-        } catch (e) { /* 沒有這張圖 */ }
-      })]);
-      return { facing: meta.facing || {}, imgs };
-    });
+    let store = spriteStores.get(base);
+    if (!store) { store = { facing: null, imgs: {} }; spriteStores.set(base, store); }
+    const missing = ALL_SPRITE_KEYS.filter(k => !store.imgs[k]);
+    if (store.facing && missing.length === 0) return Promise.resolve(store);
+    if (spriteInflight.has(base)) return spriteInflight.get(base);
+    const p = (async () => {
+      const tasks = [];
+      if (!store.facing) {
+        tasks.push(once('sprites-meta:' + base, () => fetchJson(base + 'sprites.json')).then(meta => {
+          store.facing = meta.facing || {};
+        }));
+      }
+      for (const key of missing) {
+        tasks.push(loadImg(`${base}sprites/${key}.${SPRITE_EXT}`).then(img => {
+          store.imgs[key] = { img, mask: alphaMask(img) };
+        }).catch(() => { /* 本次失敗不鎖死，下次可補抓 */ }));
+      }
+      await Promise.all(tasks);
+      if (!store.facing) throw new Error('sprites.json 載入失敗');
+      return store;
+    })().finally(() => { spriteInflight.delete(base); });
+    spriteInflight.set(base, p);
+    return p;
   }
 
   // 房間資料（只有 room.json）：拿到後就可以開始下載場景圖
@@ -213,7 +285,7 @@
     return once('roomdata:' + dir, async () => ({ id, dir, data: await fetchJson(dir + 'room.json') }));
   }
 
-  // 房間資料＋出口遮罩（點擊判定用）
+  // 房間資料＋出口遮罩＋坐位前景遮罩（解析後一律記錄實際成功的 URL，避免 CSS 吃到 403 jsDelivr）
   function loadRoom(id) {
     return once('room:' + PixelHome.base + id, async () => {
       const room = await loadRoomData(id);
@@ -221,7 +293,14 @@
         const img = await loadImg(room.dir + 'exits/' + e.mask);
         return { ...e, src: img.src, mask: alphaMask(img) };
       }));
-      return { ...room, exits };
+      const seatMaskUrls = {};
+      await Promise.all((room.data.seats || []).filter(s => s.mask && s.mask.file).map(async s => {
+        try {
+          const img = await loadImg(room.dir + 'masks/' + s.mask.file);
+          seatMaskUrls[s.mask.file] = img.src;
+        } catch (e) { /* 沒有遮罩圖時略過 */ }
+      }));
+      return { ...room, exits, seatMaskUrls };
     });
   }
 
@@ -374,19 +453,20 @@
       const present = (ctx.present || []).map(n => HERO_BY_NAME.get(n)).filter(Boolean);
       const t = period(ctx.hour);
       const scene = sceneFor(room, t, flags);
-      await loadImg(scene.url);   // 先載入，換圖時不會閃白
+      const sceneImg = await loadImg(scene.url);   // 先載入，並取得實際成功的備援 URL
       if (token !== this.token) return;
       const roomChanged = this.room !== room;
       if (roomChanged) this.setRoom(room);
       this.applyLocked(ctx.locked);
-      if (this.sceneEl.getAttribute('src') !== scene.url) {
-        this.sceneEl.src = scene.url;
-        this.stage.style.setProperty('--scene', `url("${scene.url}")`);   // 前景遮罩用同一張場景圖
+      const resolvedScene = sceneImg.src;
+      if (this.sceneEl.getAttribute('src') !== resolvedScene) {
+        this.sceneEl.src = resolvedScene;
+        this.stage.style.setProperty('--scene', `url("${resolvedScene}")`);   // 前景遮罩用同一張成功載入的場景圖
       }
       this.tint.style.backgroundColor = scene.tint[0];
       this.tint.style.mixBlendMode = scene.tint[1];
       this.stage.dataset.t = t;   // 角色依時段調色
-      const actorKey = JSON.stringify([present.map(h => h.key), [...flags], ctx.seed]);
+      const actorKey = JSON.stringify([present.map(h => (sprites.imgs[h.key] ? h.key : "!" + h.key)), [...flags], ctx.seed]);
       if (roomChanged || actorKey !== this.actorKey) {
         this.actorKey = actorKey;
         this.lastBuild = { sprites, present, flags, seed: seedNum(ctx.seed) };
@@ -544,7 +624,8 @@
           fg.className = 'ph-fg';
           place(fg, m.x, m.y, m.w, m.h);
           fg.style.backgroundPosition = `calc(var(--px) * ${-m.x}) calc(var(--px) * ${-m.y})`;
-          const url = `url("${this.room.dir}masks/${m.file}")`;
+          const maskUrl = (this.room.seatMaskUrls && this.room.seatMaskUrls[m.file]) || resolveUrl(`${this.room.dir}masks/${m.file}`);
+          const url = `url("${maskUrl}")`;
           fg.style.maskImage = fg.style.webkitMaskImage = url;
           fg.style.zIndex = el.style.zIndex;
           this.stage.appendChild(fg);
@@ -993,8 +1074,10 @@
 
   const PixelHome = window.PixelHome = {
     version: VERSION,
-    base: 'https://cdn.jsdelivr.net/gh/asal0120/st-rpg-chain@main/pixel-home/v1/',
+    base: 'https://cdn.jsdelivr.net/gh/asal0120/st-rpg-chain-pixel@main/v1/',
     locations: Object.keys(ROOMS),   // 有像素場景的地點
     has, render, clear, preload, deselect, showActor,
+    get preferAlt() { return preferAlt; },
+    _resetPreferAlt() { preferAlt = false; try { if (_topWin) _topWin.__PH_PREFER_ALT = false; } catch (e) {} },
   };
 })();
